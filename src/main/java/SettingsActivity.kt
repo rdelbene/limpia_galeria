@@ -47,7 +47,6 @@ class SettingsActivity : Activity() {
                 else { toast("Hay una versión nueva: 1.0.${r.build}"); finish() }
             }
         }
-        item("Copia en la nube", "Si usás Google Fotos con copia de seguridad, probá primero con una sola foto y fijate qué pasa con la copia de la nube.") {}
     }
 
     private fun item(title: String, sub: String, onClick: () -> Unit) {
