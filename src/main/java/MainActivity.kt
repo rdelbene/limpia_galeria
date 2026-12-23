@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
         draw()
         if (Gallery.allowed(this)) reload()
         Updater.removeOldJob(this)
-        Updater.check(this, false) { r, _ -> if (r != null && !isDestroyed) draw() }
+        Updater.check(this, false) { _, _ -> if (!isDestroyed) draw() }
         ui.post(tick)
     }
 
@@ -94,6 +95,16 @@ class MainActivity : Activity() {
         trash.onResult(request, result)
     }
 
+    private fun searchUpdate() {
+        if (Updater.checking) return
+        Updater.check(this, true) { r, e ->
+            if (isDestroyed) return@check
+            draw()
+            if (e != null) toast("No se pudo buscar. Revisá la conexión.") else if (r == null) toast("Ya tenés la última versión")
+        }
+        draw()
+    }
+
     private fun scan() {
         try { ScanService.start(this) } catch (e: Exception) { toast("No se pudo empezar: ${e.message}") }
         ui.postDelayed({ draw() }, 300)
@@ -103,8 +114,25 @@ class MainActivity : Activity() {
         box.removeAllViews()
         drawnRunning = Scanner.running; drawnUpdate = updateKey()
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label("Limpia Galería", 28f, Color.WHITE, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        head.addView(pill("Ajustes") { startActivity(Intent(this, SettingsActivity::class.java)) })
+        val name = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        name.addView(label("Limpia Galería", 28f, Color.WHITE, true))
+        // La versión: se toca para buscar una nueva en el momento
+        name.addView(label("Versión " + Updater.versionName(this) + when {
+            Updater.checking -> " · buscando…"
+            Updater.available != null -> " · hay una nueva"
+            Updater.checked -> " · al día ✓"
+            else -> " · buscar nueva"
+        }, 13f, ACCENT, true).apply {
+            setPadding(0, dp(6), dp(16), dp(10)); background = pressable(0, dpf(10f))
+            contentDescription = "$text. Tocar para buscar una versión nueva"
+            setOnClickListener { searchUpdate() }
+        }, LinearLayout.LayoutParams(WRAP, WRAP))
+        head.addView(name, LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_settings); setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = pressable(CARD, dpf(24f)); contentDescription = "Ajustes"
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         box.addView(head)
         drawUpdate()
         if (!Gallery.allowed(this)) return drawPermission()
@@ -157,7 +185,7 @@ class MainActivity : Activity() {
     }
 
     /** Lo que obliga a rearmar el aviso; el porcentaje se actualiza aparte. */
-    private fun updateKey() = "${Updater.available?.build}/${Updater.status != null}/${Updater.error}"
+    private fun updateKey() = "${Updater.checking}/${Updater.available?.build}/${Updater.status != null}/${Updater.error}"
 
     private fun drawUpdate() {
         updateText = null

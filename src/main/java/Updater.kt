@@ -38,6 +38,9 @@ object Updater {
     @Volatile private var busy = false
     /** Solo en memoria: si Android cerró la app, al abrirla hay que volver a preguntar. */
     @Volatile private var lastCheck = 0L
+    @Volatile var checking = false
+    /** La última consulta salió bien: se puede afirmar que está al día. */
+    val checked get() = lastCheck > 0
     private val ui = Handler(Looper.getMainLooper())
 
     fun installed(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
@@ -77,10 +80,12 @@ object Updater {
     fun check(ctx: Context, force: Boolean, done: (Release?, Exception?) -> Unit) {
         val app = ctx.applicationContext
         val since = System.currentTimeMillis() - lastCheck
-        if (busy || (!force && since in 0..30 * 60_000L)) return
+        if (busy || checking || (!force && since in 0..30 * 60_000L)) return
+        checking = true
         Thread {
             var r: Release? = null; var e: Exception? = null
             try { r = fetch(app) } catch (x: Exception) { Log.w(TAG, "buscar versión: $x"); e = x }
+            checking = false
             ui.post { done(r, e) }
         }.start()
     }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Engranaje -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="1" android:strokeLineJoin="round" android:fillType="evenOdd" android:pathData="M10.08,5.06L10.34,2.34L13.66,2.34L13.92,5.06L15.55,5.74L17.66,4.00L20.00,6.34L18.26,8.45L18.94,10.08L21.66,10.34L21.66,13.66L18.94,13.92L18.26,15.55L20.00,17.66L17.66,20.00L15.55,18.26L13.92,18.94L13.66,21.66L10.34,21.66L10.08,18.94L8.45,18.26L6.34,20.00L4.00,17.66L5.74,15.55L5.06,13.92L2.34,13.66L2.34,10.34L5.06,10.08L5.74,8.45L4.00,6.34L6.34,4.00L8.45,5.74z M12,8.6a3.4,3.4 0,1 0,0 6.8a3.4,3.4 0,1 0,0 -6.8z" />
+</vector>
