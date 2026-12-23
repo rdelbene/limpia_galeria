@@ -12,6 +12,8 @@ App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca foto
 
 Cada foto muestra nombre y carpeta. Al tocarla se abre en grande con las acciones de ese menú; el círculo la marca.
 
+Se puede buscar de nuevo todo o un solo ítem, con o sin lo que se eligió conservar. Si una foto vuelve de la papelera, su grupo reaparece.
+
 Las favoritas están protegidas. El análisis corre en segundo plano; después del primero, solo mira lo nuevo.
 
 ## Código

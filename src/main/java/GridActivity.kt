@@ -20,6 +20,7 @@ class GridActivity : Activity() {
     private val selected = HashSet<Long>()
     private val viewed = HashSet<Long>()
     private lateinit var go: TextView
+    private lateinit var again: TextView
     private lateinit var keep: TextView
     private lateinit var empty: TextView
     private lateinit var grid: GridView
@@ -47,9 +48,13 @@ class GridActivity : Activity() {
         }
         tools.addView(keep, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
-        root.addView(pill(if (cat == Cat.VIDEOS) "⚡ Repasar de a uno" else "⚡ Repasar de a una", 0xFF123B36.toInt()) {
+        val more = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
+        more.addView(pill(if (cat == Cat.VIDEOS) "⚡ Repasar de a uno" else "⚡ Repasar de a una", 0xFF123B36.toInt()) {
             if (photos.isNotEmpty()) QuickActivity.open(this, cat, photos)
-        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
+        }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
+        again = pill("↻ Buscar de nuevo") { Research.ask(this, cat) { search() } }
+        more.addView(again, LinearLayout.LayoutParams(0, MATCH, 1f))
+        root.addView(more)
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         grid = GridView(this).apply {
@@ -68,6 +73,16 @@ class GridActivity : Activity() {
         root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
         setContentView(root)
         Results.current?.let { show(it) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r) }
+    }
+
+    private fun search() {
+        again.isEnabled = false
+        Research.follow(this, { again.text = it }) { r ->
+            again.isEnabled = true; again.text = "↻ Buscar de nuevo"
+            if (r == null) return@follow toast("No se pudo leer la galería")
+            selected.clear(); show(r)
+            toast(if (photos.isEmpty()) "No encontré nada" else "Encontré ${cuantas(photos)}")
+        }
     }
 
     private fun show(r: Results) { photos = r.lists[cat].orEmpty(); refresh() }

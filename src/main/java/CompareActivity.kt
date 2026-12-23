@@ -127,7 +127,7 @@ class CompareActivity : Activity() {
     private fun onLeft() {
         val p = now
         when {
-            s.cat == null -> flow.start(listOf(p), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { toast("Recuperada"); gone(p) } }
+            s.cat == null -> flow.start(listOf(p), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { Store.get(this).restored(ok); toast("Recuperada"); gone(p) } }
             grouped -> { // dejar solo esta
                 s.selected.addAll(photos.filter { it.id != p.id && !it.favorite && !(s.cat == Cat.SIMILAR && it.unit == p.unit) }.map { it.id })
                 photos.filter { it.id == p.id || (s.cat == Cat.SIMILAR && it.unit == p.unit) }.forEach { s.selected.remove(it.id) }

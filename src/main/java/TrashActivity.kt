@@ -36,7 +36,7 @@ class TrashActivity : Activity() {
             setSelector(android.R.color.transparent)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val bar = LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), dp(14)) }
-        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { after(it, "recuperado") } }
+        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { Store.get(this).restored(it); after(it, "recuperado") } }
         delete = pill("", DANGER, Color.BLACK) {
             val t = target()
             AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${cuantas(t)} se van a borrar definitivamente. No se pueden recuperar.")

@@ -22,6 +22,7 @@ class GroupsActivity : Activity() {
     /** Grupos que ya pasaron por la pantalla (por su primera foto). */
     private val seen = HashSet<Long>()
     private lateinit var go: TextView
+    private lateinit var again: TextView
     private lateinit var empty: TextView
     private val trash = TrashFlow(this)
 
@@ -37,6 +38,8 @@ class GroupsActivity : Activity() {
         tools.addView(pill("Marcar sugeridas") { groups.forEach { suggest(it) }; refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
         tools.addView(pill("Desmarcar todas") { selected.clear(); refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
+        again = pill("↻ Buscar de nuevo") { Research.ask(this, cat) { search() } }
+        root.addView(again, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         root.addView(ListView(this).apply { adapter = this@GroupsActivity.adapter; divider = null; setSelector(android.R.color.transparent) },
@@ -45,6 +48,16 @@ class GroupsActivity : Activity() {
         root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
         setContentView(root)
         Results.current?.let { show(it, true) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r, true) }
+    }
+
+    private fun search() {
+        again.isEnabled = false
+        Research.follow(this, { again.text = it }) { r ->
+            again.isEnabled = true; again.text = "↻ Buscar de nuevo"
+            if (r == null) return@follow toast("No se pudo leer la galería")
+            selected.clear(); seen.clear(); show(r, true)
+            toast(if (groups.isEmpty()) "No encontré nada" else if (groups.size == 1) "Encontré 1 grupo" else "Encontré ${groups.size} grupos")
+        }
     }
 
     private fun suggest(g: Group) { selected.removeAll(g.photos.map { it.id }.toSet()); selected.addAll(g.suggested) }
@@ -88,14 +101,19 @@ class GroupsActivity : Activity() {
         trash.start(from.flatMap { it.photos }.filter { it.id in ids }, TrashFlow.Op.TRASH) { ok ->
             if (ok.isEmpty()) return@start
             // Lo que quedó en un grupo ya revisado no se vuelve a proponer
-            val kept = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.map { it.id }.filter { it !in ok && it !in selected }
+            val kept = ArrayList<Long>()
+            for (g in from) {
+                val (gone, left) = g.photos.map { it.id }.partition { it in ok }
+                val k = left.filter { it !in selected }
+                if (gone.isEmpty() || k.isEmpty()) continue
+                Store.get(this).resolve(k, gone, cat.key); kept.addAll(k)
+            }
             drop(kept, ok)
             toast("${if (cat == Cat.VIDEO_COPIES) videos(ok.size) else fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
         }
     }
 
     private fun drop(ignore: List<Long>, gone: Set<Long>) {
-        Store.get(this).ignore(ignore, cat.key)
         selected.removeAll(gone); selected.removeAll(ignore.toSet())
         val ign = ignore.toSet()
         var r = (Results.current ?: return).without(gone)
@@ -138,7 +156,7 @@ class GroupsActivity : Activity() {
                 cat == Cat.SIMILAR -> ""; g.exact -> " · idénticos".takeIf { g.best.video } ?: " · idénticas"
                 g.best.video -> " · parece el mismo en otra calidad"; else -> " · parece reenviada"
             }
-            top.getChildAt(1).setOnClickListener { drop(g.photos.map { it.id }, emptySet()); toast("Listo, no te lo vuelvo a mostrar") }
+            top.getChildAt(1).setOnClickListener { Store.get(this@GroupsActivity).ignore(g.photos.map { it.id }, cat.key); drop(g.photos.map { it.id }, emptySet()); toast("Listo, no te lo vuelvo a mostrar") }
             val scroll = row.getChildAt(1) as HorizontalScrollView
             val strip = scroll.getChildAt(0) as LinearLayout
             if (strip.tag != g.photos[0].id) { scroll.scrollTo(0, 0); strip.tag = g.photos[0].id }

@@ -21,8 +21,11 @@ class MainActivity : Activity() {
     private lateinit var box: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
     private var seen = -1
-    private var autoTried = false
+    /** Lo que quedó sin analizar después de la última búsqueda (cancelada o ilegible): no se reintenta solo. */
+    private var settled = 0
+    private var lastFinished = Scanner.finished
     private var loading = false
+    private var stale = false
     private var failed = false
     private var drawnRunning = false
     private var drawnUpdate = ""
@@ -65,13 +68,19 @@ class MainActivity : Activity() {
     }
 
     private fun reload() {
-        if (loading) return
-        loading = true
+        // Si llega un pedido mientras se está leyendo, se lee otra vez al terminar
+        if (loading) { stale = true; return }
+        loading = true; stale = false
         Results.load(this) { r ->
             loading = false; failed = r == null
             if (isDestroyed) return@load
+            if (stale) { reload(); return@load }
             // Después del primer análisis, lo nuevo se mira solo al abrir la app
-            if (r != null && r.pending > 0 && Prefs(this).analyzed && !Scanner.running && !autoTried) {
+            if (r != null && !Scanner.running) {
+                settled = if (lastFinished != Scanner.finished && (!Scanner.partial || Scanner.cancel)) r.pending else minOf(settled, r.pending)
+                lastFinished = Scanner.finished
+            }
+            if (r != null && r.pending > settled && Prefs(this).analyzed && !Scanner.running) {
                 scan()
             }
             draw()
@@ -79,7 +88,6 @@ class MainActivity : Activity() {
     }
 
     private fun scan() {
-        autoTried = true
         try { ScanService.start(this) } catch (e: Exception) { toast("No se pudo empezar: ${e.message}") }
         ui.postDelayed({ draw() }, 300)
     }
@@ -107,12 +115,14 @@ class MainActivity : Activity() {
             box.addView(pill(if (Prefs(this).analyzed) "Analizar fotos nuevas" else "Analizar la galería", ACCENT, Color.BLACK) { scan() }, row(dp(6)))
             if (!Prefs(this).analyzed) box.addView(label("La primera vez tarda. Podés salir de la app: sigue en segundo plano.", 13f, TEXT2), row(dp(12)))
         }
+        if (!Scanner.running && r != null && Prefs(this).analyzed)
+            box.addView(pill("↻ Buscar todo de nuevo") { Research.ask(this, null) { ui.postDelayed({ draw() }, 300) } }, row(dp(12)))
         Scanner.error?.let { box.addView(label("El último análisis falló: $it", 13f, DANGER), row(dp(12))) }
         if (r != null) {
             val p = Prefs(this)
             card(r, Cat.SIMILAR, "🖼️", "Tomas repetidas de la misma escena")
             val q = r.lists[Cat.QUICK].orEmpty()
-            entry("⚡", "Modo rápido", "Una foto por vez: deslizás para conservar o borrar", if (q.isEmpty()) "Ya repasaste todas" else "${fotos(q.size)} sin repasar", q.isNotEmpty()) { quick(q) }
+            entry("⚡", "Modo rápido", "Una foto por vez: deslizás para conservar o borrar", if (q.isEmpty()) "Ya repasaste todas" else "${fotos(q.size)} sin repasar", q.isNotEmpty(), Cat.QUICK) { quick(q) }
             if (Gallery.videosAllowed(this)) {
                 card(r, Cat.VIDEOS, "🎬", "Videos de ${p.videoMb} MB o más")
                 card(r, Cat.VIDEO_COPIES, "🎞️", "El mismo video guardado más de una vez")
@@ -164,7 +174,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         if (code == 2 && !Gallery.videosAllowed(this)) toast("Faltó el acceso a los videos. Se puede dar desde los permisos de Android.")
-        if (Gallery.allowed(this)) { autoTried = false; draw(); reload() }
+        if (Gallery.allowed(this)) { settled = 0; draw(); reload() }
         else toast("Elegí \"Permitir todas\". Si no aparece, usá el botón de permisos de Android.")
     }
 
@@ -203,13 +213,12 @@ class MainActivity : Activity() {
             groups != null -> "Sobran ${fotos(n)} en $groups grupos · ${bytes.human()}"
             else -> "${fotos(n)} · ${bytes.human()}"
         }
-        entry(icon, c.title, sub, line, n > 0) {
-            if (n == 0 && (groups ?: 0) == 0) toast("Nada para limpiar acá")
-            else startActivity(Intent(this, if (groups != null) GroupsActivity::class.java else GridActivity::class.java).putExtra("cat", c.name))
+        entry(icon, c.title, sub, line, n > 0, c) {
+            startActivity(Intent(this, if (groups != null) GroupsActivity::class.java else GridActivity::class.java).putExtra("cat", c.name))
         }
     }
 
-    private fun entry(icon: String, title: String, sub: String, line: String? = null, strong: Boolean = false, onClick: () -> Unit) {
+    private fun entry(icon: String, title: String, sub: String, line: String? = null, strong: Boolean = false, again: Cat? = null, onClick: () -> Unit) {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14)); background = rounded(CARD, dpf(16f))
@@ -221,6 +230,10 @@ class MainActivity : Activity() {
         if (line != null) t.addView(label(line, 14f, if (strong) ACCENT else TEXT2, strong))
         t.addView(label(sub, 13f, TEXT2))
         row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+        if (again != null && !Scanner.running) row.addView(label("↻", 24f, ACCENT, true).apply {
+            gravity = Gravity.CENTER; contentDescription = "Buscar de nuevo en $title"
+            setOnClickListener { Research.ask(this@MainActivity, again) { ui.postDelayed({ draw() }, 300) } }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         box.addView(row, row(dp(10)))
     }
 

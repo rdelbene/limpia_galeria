@@ -6,17 +6,19 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Lo medido de cada foto, para no analizarla dos veces, y lo que se pidió no volver a mostrar. */
-class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 2) {
+class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE f(id INTEGER PRIMARY KEY, size INTEGER, modified INTEGER, ok INTEGER, hh INTEGER, hv INTEGER, sig BLOB, " +
             "r INTEGER, g INTEGER, b INTEGER, std REAL, blur REAL, detail REAL, clip REAL, w INTEGER, h INTEGER, sha TEXT, faces INTEGER DEFAULT -1, fdetail REAL DEFAULT 0, fine REAL DEFAULT -1)")
         db.execSQL("CREATE TABLE ignored(id INTEGER, cat TEXT, PRIMARY KEY(id, cat))")
+        db.execSQL(RESOLVED)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
         // Sin perder lo ya analizado
         if (old < 2) db.execSQL("ALTER TABLE f ADD COLUMN fine REAL DEFAULT -1")
+        if (old < 3) db.execSQL(RESOLVED)
     }
 
     /** Completa cada foto con lo guardado, si el archivo no cambió desde entonces. */
@@ -55,7 +57,27 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
 
     fun unignore(id: Long, cat: String) { writableDatabase.delete("ignored", "id=? AND cat=?", arrayOf(id.toString(), cat)) }
 
-    fun clearIgnored(): Int = writableDatabase.delete("ignored", null, null)
+    /** Olvida lo conservado, de un ítem o de todos. */
+    fun clearIgnored(cat: Cat? = null) = tx { db ->
+        for (t in listOf("ignored", "resolved")) if (cat == null) db.delete(t, null, null) else db.delete(t, "cat=?", arrayOf(cat.key))
+    }
+
+    fun ignoredCount(): Int = readableDatabase.rawQuery("SELECT COUNT(DISTINCT id) FROM ignored", null).use { it.moveToFirst(); it.getInt(0) }
+
+    fun clearMeasured() { writableDatabase.delete("f", null, null) }
+
+    /** Las que quedaron de un grupo se ocultan, pero recordando por cuáles: si una vuelve de la papelera, el grupo reaparece. */
+    fun resolve(kept: Collection<Long>, gone: Collection<Long>, cat: String) {
+        ignore(kept, cat)
+        tx { db -> for (k in kept) for (g in gone) db.insert("resolved", null, ContentValues().apply { put("id", k); put("cat", cat); put("gone", g) }) }
+    }
+
+    fun restored(ids: Collection<Long>) = tx { db ->
+        for (g in ids) {
+            db.execSQL("DELETE FROM ignored WHERE EXISTS(SELECT 1 FROM resolved r WHERE r.gone=? AND r.id=ignored.id AND r.cat=ignored.cat)", arrayOf<Any>(g))
+            db.delete("resolved", "gone=?", arrayOf(g.toString()))
+        }
+    }
 
     private fun tx(body: (SQLiteDatabase) -> Unit) {
         val db = writableDatabase
@@ -64,6 +86,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
     }
 
     companion object {
+        private const val RESOLVED = "CREATE TABLE resolved(id INTEGER, cat TEXT, gone INTEGER)"
         @Volatile private var one: Store? = null
         fun get(ctx: Context): Store = one ?: synchronized(this) { one ?: Store(ctx.applicationContext).also { one = it } }
     }

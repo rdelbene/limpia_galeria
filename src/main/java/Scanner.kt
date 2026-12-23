@@ -22,6 +22,8 @@ import java.util.concurrent.Executors
 object Scanner {
     @Volatile var running = false
     @Volatile var cancel = false
+    /** La última búsqueda fue de un solo ítem. */
+    @Volatile var partial = false
     @Volatile var phase = ""
     @Volatile var done = 0
     @Volatile var total = 0
@@ -29,24 +31,36 @@ object Scanner {
     /** Cambia cada vez que termina un análisis. */
     @Volatile var finished = 0
 
-    fun run(ctx: Context) {
-        error = null
+    /** Con [only], hace solo los pasos que necesita ese ítem. */
+    fun run(ctx: Context, only: Cat? = null) {
+        error = null; partial = only != null
+        fun needs(vararg c: Cat) = only == null || only in c
         try {
             phase = "Leyendo la galería"; done = 0; total = 0
             val store = Store.get(ctx)
             val all = Results.library(ctx)
 
+            if (needs(Cat.SIMILAR, Cat.COPIES, Cat.BLURRY)) {
             // 1. Medidas de cada foto, empezando por las más nuevas
             step("Analizando fotos", all.filter { it.feat == null }.sortedByDescending { it.taken }, store) { it.feat = measure(ctx, it) }
 
+            }
+
+            if (needs(Cat.COPIES)) {
             // 2. Copias idénticas: solo se leen enteras las que pesan exactamente lo mismo que otra
             val same = all.filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }.flatten()
             step("Buscando copias idénticas", same.filter { it.sha == null && it.feat?.ok == true }, store) { it.sha = sha(ctx, it) ?: "" }
 
+            }
+
+            if (needs(Cat.SIMILAR)) {
             // 3. Nitidez fina y caras, solo en las fotos que tienen alguna parecida
             val inGroups = Results.similar(ctx, all).flatMap { it.photos }
             step("Eligiendo las más nítidas", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
 
+            }
+
+            if (needs(Cat.VIDEO_COPIES)) {
             // 4. Videos: un cuadro de los que duran lo mismo que otro, y la lectura completa de los que pesan igual
             val vids = Results.videos(ctx)
             step("Comparando videos", Grouping.sameLength(vids).filter { it.frameMissing }, store) { it.feat = frame(ctx, it) }
@@ -55,7 +69,9 @@ object Scanner {
                 it.sha = sha(ctx, it) ?: ""
             }
 
-            if (!cancel) Prefs(ctx).analyzed = true
+            }
+
+            if (!cancel && only == null) Prefs(ctx).analyzed = true
         } catch (e: Exception) {
             Log.e("LimpiaGaleria", "análisis", e)
             error = e.message ?: e.javaClass.simpleName
@@ -154,12 +170,13 @@ class ScanService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, note())
         if (Scanner.running) return START_NOT_STICKY
         Scanner.running = true; Scanner.cancel = false
+        val only = intent?.getStringExtra("cat")?.let { Cat.valueOf(it) }
         val wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "limpia:analisis")
         wake.acquire(3 * 3600_000L)
         Thread {
             val t = Thread { try { while (true) { Thread.sleep(1500); nm.notify(1, note()) } } catch (e: InterruptedException) { } }
             t.start()
-            try { Scanner.run(applicationContext) } finally {
+            try { Scanner.run(applicationContext, only) } finally {
                 t.interrupt(); t.join()
                 if (wake.isHeld) wake.release()
                 Scanner.running = false; Scanner.finished++
@@ -182,6 +199,8 @@ class ScanService : Service() {
 
     companion object {
         private const val CH = "scan"
-        fun start(ctx: Context) { ctx.startForegroundService(Intent(ctx, ScanService::class.java)) }
+        fun start(ctx: Context, only: Cat? = null) {
+            ctx.startForegroundService(Intent(ctx, ScanService::class.java).apply { if (only != null) putExtra("cat", only.name) })
+        }
     }
 }
