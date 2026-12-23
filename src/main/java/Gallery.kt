@@ -32,10 +32,15 @@ object Gallery {
     fun photos(ctx: Context): List<Photo> = query(ctx, null, false)
     fun videos(ctx: Context): List<Photo> = if (videosAllowed(ctx)) query(ctx, null, true) else emptyList()
 
-    /** De [l], las que ya no están en la galería. */
-    fun missing(ctx: Context, l: List<Photo>): List<Photo> {
-        val now = (photos(ctx) + (if (l.any { it.video }) videos(ctx) else emptyList())).map { it.id }.toSet()
-        return l.filter { it.id !in now }
+    enum class State { HERE, TRASHED, GONE }
+
+    /** Dónde está de verdad un archivo: se pregunta a Android y además se intenta abrirlo. */
+    fun state(ctx: Context, p: Photo): State {
+        val args = Bundle(); args.putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        val trashed = ctx.contentResolver.query(uri(p), arrayOf(M.IS_TRASHED), args, null)?.use { c -> if (c.moveToFirst()) c.getInt(0) == 1 else null }
+            ?: return State.GONE
+        if (trashed) return State.TRASHED
+        return try { ctx.contentResolver.openFileDescriptor(uri(p), "r")!!.close(); State.HERE } catch (e: Exception) { State.GONE }
     }
 
     fun trashed(ctx: Context): List<Pair<Photo, Long>> {

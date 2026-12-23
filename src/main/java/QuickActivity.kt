@@ -91,7 +91,7 @@ class QuickActivity : Activity() {
 
     private fun show() {
         val p = queue.getOrNull(at)
-        info.text = if (p == null) "" else "${at + 1} de ${queue.size} · ${p.name}\n📁 ${p.folder}\n${fecha(p.taken)} · ${p.size.human()}" +
+        info.text = if (p == null) "" else "${at + 1} de ${queue.size} · ${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.size.human()}" +
             if (p.video) " · ${p.length()} · tocá para verlo" else ""
         top.reset()
         top.visibility = if (p == null) View.GONE else View.VISIBLE

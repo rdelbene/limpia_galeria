@@ -132,7 +132,7 @@ class GridActivity : Activity() {
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
             val c = old as? PhotoCell ?: PhotoCell(this@GridActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(210)) }
             val p = photos[i]
-            c.bind(p, p.id in selected, "", p.size.human() + " · " + fecha(p.taken).substringBefore(","))
+            c.bind(p, p.id in selected, "", p.size.human() + " · " + fecha(p.date).substringBefore(","))
             c.onMark { if (!selected.remove(p.id)) selected.add(p.id); refresh() }
             c.setOnClickListener { CompareActivity.open(this@GridActivity, cat, photos, p, selected, viewed) }
             return c

@@ -49,7 +49,7 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
     fun onMark(f: () -> Unit) = markArea.setOnClickListener { f() }
 
     /** [remove] = marcada; [danger] pinta la marca como borrado (en la papelera solo es una selección). */
-    fun bind(p: Photo, remove: Boolean, label: String, more: String = p.size.human(), highlight: Boolean = false, danger: Boolean = true) {
+    fun bind(p: Photo, remove: Boolean, label: String, more: String = p.size.human(), highlight: Boolean = false, danger: Boolean = true, pickable: Boolean = true) {
         if (image.tag != p.id) Images.thumb(image, p)
         val color = if (danger) DANGER else ACCENT
         shade.background = GradientDrawable().apply {
@@ -60,6 +60,7 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
         mark.background = rounded(if (remove) (if (danger) 0xFFD32F2F.toInt() else 0xFF00695C.toInt()) else 0x66000000, context.dpf(15f), context.dp(if (compact) 1 else 2), Color.WHITE)
         mark.visibility = if (compact && !remove && !p.favorite) INVISIBLE else VISIBLE
         val t = if (p.video) "▶ ${p.length()}" + (if (label.isEmpty()) "" else " · $label") else label
+        markArea.visibility = if (pickable) VISIBLE else GONE
         tag.text = t
         tag.visibility = if (t.isEmpty()) GONE else VISIBLE
         tag.background = rounded(if (highlight) 0xFF00695C.toInt() else 0xAA000000.toInt(), context.dpf(8f))

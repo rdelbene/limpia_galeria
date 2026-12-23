@@ -43,6 +43,8 @@ class Photo(
 
     /** Original + copia de Nivel HDR (_HDRx2.5), o JPG + DNG de la misma toma: son una sola foto. */
     val unit: String by lazy { "$bucketId/" + unitName(name) }
+    /** Fecha para mostrar: la de la toma o, si falta, la del archivo. */
+    val date get() = if (taken > 0) taken else modified * 1000
     val folder get() = path.trimEnd('/').ifEmpty { bucket }
     val pixels get() = width.toLong() * height
 

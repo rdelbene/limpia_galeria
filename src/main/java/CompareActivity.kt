@@ -184,7 +184,7 @@ class CompareActivity : Activity() {
     private fun show() {
         val p = now; val del = p.id in s.selected
         if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
-        info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.taken)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
+        info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
             (sharp[p.id]?.let { " · nitidez $it %" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }

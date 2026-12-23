@@ -25,6 +25,8 @@ class GroupsActivity : Activity() {
     /** Pares "foto" + "foto(1)" que ya se confirmó borrar. */
     private val pairsOk = HashSet<Long>()
     private lateinit var empty: TextView
+    private lateinit var list: ListView
+    private var moved: Moved? = null
     private val trash = TrashFlow(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,14 +38,15 @@ class GroupsActivity : Activity() {
             else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
-        tools.addView(pill("Marcar sugeridas") { mark("Marcaste las sugeridas") { groups.forEach { suggest(it) } } }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-        tools.addView(pill("Desmarcar todas") { mark("Desmarcaste todas") { selected.clear() } }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tools.addView(pill(if (cat == Cat.VIDEO_COPIES) "Marcar sugeridos" else "Marcar sugeridas") { mark("Marcaste lo sugerido") { groups.forEach { suggest(it) } } }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
+        tools.addView(pill(if (cat == Cat.VIDEO_COPIES) "Desmarcar todos" else "Desmarcar todas") { mark("Desmarcaste todo") { selected.clear() } }, LinearLayout.LayoutParams(0, MATCH, 1f))
         root.addView(tools)
         again = pill("↻ Buscar de nuevo") { Research.ask(this, cat) { search() } }
         root.addView(again, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
-        root.addView(ListView(this).apply { adapter = this@GroupsActivity.adapter; divider = null; setSelector(android.R.color.transparent) },
+        list = ListView(this).apply { adapter = this@GroupsActivity.adapter; divider = null; setSelector(android.R.color.transparent) }
+        root.addView(list,
             LinearLayout.LayoutParams(MATCH, 0, 1f))
         go = pill("", DANGER, Color.BLACK) { ask() }
         root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
@@ -56,7 +59,7 @@ class GroupsActivity : Activity() {
         Research.follow(this, { again.text = it }) { r ->
             again.isEnabled = true; again.text = "↻ Buscar de nuevo"
             if (r == null) return@follow toast("No se pudo leer la galería")
-            selected.clear(); seen.clear(); show(r, true)
+            moved = null; selected.clear(); seen.clear(); show(r, true)
             toast(if (groups.isEmpty()) "No encontré nada" else if (groups.size == 1) "Encontré 1 grupo" else "Encontré ${groups.size} grupos")
         }
     }
@@ -76,7 +79,7 @@ class GroupsActivity : Activity() {
         go.text = if (ph.isEmpty()) "Nada marcado" else "Mover ${cuantas(ph)} a la papelera (${ph.sumOf { it.size }.human()})"
         go.isEnabled = ph.isNotEmpty(); go.alpha = if (ph.isEmpty()) 0.4f else 1f
         empty.text = "No queda ningún grupo"
-        empty.visibility = if (groups.isEmpty()) View.VISIBLE else View.GONE
+        empty.visibility = if (groups.isEmpty() && moved == null) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
     }
 
@@ -117,19 +120,73 @@ class GroupsActivity : Activity() {
             val gone = from.flatMap { it.photos }.filter { it.id in ok }
             val stay = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.filter { it.id !in ok }
             val a = Undo.trashed(this, gone, cat)
-            undoBar(a.text + if (stay.size == 1) ". Se conserva ${stay[0].name}" else ". Se conservan ${cuantas(stay)}") { Undo.run(this, trash, a) { reload() } }
-            check(stay, a)
+            moved = Moved(gone, stay, a)
+            list.setSelection(0)
+            refresh()
+            check(moved!!, 400); check(moved!!, 5000)
         }
     }
 
-    /** Control: lo que tenía que quedar, ¿sigue en la galería? */
-    private fun check(stay: List<Photo>, a: Action) {
-        Thread {
-            val lost = try { Gallery.missing(applicationContext, stay) } catch (e: Exception) { emptyList() }
-            if (lost.isNotEmpty()) runOnUiThread {
-                if (!isDestroyed) confirm("Falta algo que tenía que quedar", "\"${lost[0].name}\" (${lost[0].folder}) ya no está en la galería. ¿Recupero lo que se movió recién?", "Recuperar") { Undo.run(this, trash, a) { reload() } }
-            }
-        }.start()
+    /** Lo último que se movió: queda a la vista, con lo que se conservó y su comprobación. */
+    private class Moved(val gone: List<Photo>, val stay: List<Photo>, val action: Action) {
+        var checks = 0
+        var states: Map<Long, Gallery.State> = emptyMap()
+        val lost get() = stay.filter { states[it.id].let { s -> s != null && s != Gallery.State.HERE } }
+        /** En la primera comprobación estaban y después no: los movió otra app. */
+        var later = false
+    }
+
+    /** Control: lo que tenía que quedar, ¿sigue en la galería? Se repite a los pocos segundos por si otra app lo mueve después. */
+    private fun check(m: Moved, delay: Long) {
+        list.postDelayed({
+            if (isDestroyed || moved !== m) return@postDelayed
+            Thread {
+                val st = try { m.stay.associate { it.id to Gallery.state(applicationContext, it) } } catch (e: Exception) { return@Thread }
+                runOnUiThread {
+                    if (isDestroyed || moved !== m) return@runOnUiThread
+                    val before = m.lost.size
+                    m.states = st
+                    if (m.checks > 0 && before == 0 && m.lost.isNotEmpty()) m.later = true
+                    m.checks++
+                    refresh()
+                }
+            }.start()
+        }, delay)
+    }
+
+    override fun onResume() { super.onResume(); moved?.let { if (it.checks > 0) check(it, 200) } }
+
+    private fun movedRow(m: Moved): View {
+        val one = m.stay.size == 1; val v = m.stay.firstOrNull()?.video == true
+        val bad = m.lost
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(14))
+            background = rounded(if (bad.isEmpty()) 0xFF123B36.toInt() else 0xFF4A1F1F.toInt(), dpf(18f), dp(1), if (bad.isEmpty()) ACCENT else DANGER)
+        }
+        c.addView(label("Se movió a la papelera: " + if (m.gone.size == 1) m.gone[0].name else cuantas(m.gone), 15f, Color.WHITE, true))
+        if (m.stay.isNotEmpty()) c.addView(label(when {
+            m.checks == 0 -> "Comprobando lo que quedó…"
+            bad.isEmpty() -> if (one) "✓ Comprobado: ${if (v) "este video sigue" else "esta foto sigue"} en la galería" else "✓ Comprobado: siguen en la galería ${cuantas(m.stay)}"
+            else -> "⚠ ${bad[0].name} tenía que quedar y " + (if (m.states[bad[0].id] == Gallery.State.TRASHED) "también está en la papelera. " else "ya no está. ") +
+                if (m.later) "Seguía acá apenas se movió el otro: lo movió otra app." else "La app no pidió moverlo."
+        }, 14f, if (bad.isEmpty()) ACCENT else DANGER, true).apply { setPadding(0, dp(4), 0, dp(10)) })
+        val strip = LinearLayout(this)
+        for (p in m.stay.take(20)) strip.addView(PhotoCell(this).apply {
+            val st = m.states[p.id]
+            bind(p, false, when (st) { null -> "Quedó"; Gallery.State.HERE -> "✓ Quedó"; Gallery.State.TRASHED -> "En la papelera"; else -> "No está" }, highlight = st == Gallery.State.HERE, pickable = false)
+            setOnClickListener { CompareActivity.look(this@GroupsActivity, p) }
+        }, LinearLayout.LayoutParams(dp(172), dp(190)).apply { rightMargin = dp(6) })
+        if (m.stay.isNotEmpty()) c.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(strip) })
+        val b = LinearLayout(this).apply { setPadding(0, dp(12), 0, 0) }
+        b.addView(pill(if (bad.isEmpty()) "Deshacer" else "Recuperar todo") {
+            // Si se fue algo de más, se recupera junto con lo que se movió
+            val a = m.action
+            val all = Action(a.id, a.time, true, a.cat, a.text, a.items + bad.map { it.id to it.video })
+            Undo.run(this, trash, all) { moved = null; reload() }
+        }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
+        b.addView(pill("Listo", ACCENT, Color.BLACK) { moved = null; refresh() }, LinearLayout.LayoutParams(0, MATCH, 1f))
+        c.addView(b)
+        return LinearLayout(this).apply { setPadding(dp(16), dp(6), dp(16), dp(12)); addView(c, LinearLayout.LayoutParams(MATCH, WRAP)) }
     }
 
     private fun reload() = Results.load(this) { r -> if (r != null && !isDestroyed) show(r, false) }
@@ -163,12 +220,16 @@ class GroupsActivity : Activity() {
     }
 
     private val adapter = object : BaseAdapter() {
-        override fun getCount() = groups.size
-        override fun getItem(i: Int) = groups[i]
-        override fun getItemId(i: Int) = groups[i].photos[0].id
+        private val top get() = if (moved == null) 0 else 1
+        override fun getCount() = groups.size + top
+        override fun getItem(i: Int): Any = if (i < top) moved!! else groups[i - top]
+        override fun getItemId(i: Int) = if (i < top) -1L else groups[i - top].photos[0].id
+        override fun getViewTypeCount() = 2
+        override fun getItemViewType(i: Int) = if (i < top) 1 else 0
 
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-            val g = groups[i]
+            if (i < top) return movedRow(moved!!)
+            val g = groups[i - top]
             val row = old as? LinearLayout ?: LinearLayout(this@GroupsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), 0, dp(12))
                 val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, dp(16), dp(4)) }
@@ -178,13 +239,14 @@ class GroupsActivity : Activity() {
                 addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(LinearLayout(context)) })
             }
             seen.add(g.photos[0].id)
-            val top = row.getChildAt(0) as LinearLayout
-            (top.getChildAt(0) as TextView).text = "${fecha(g.best.taken)} · ${cuantas(g.photos)}" + when {
+            val head = row.getChildAt(0) as LinearLayout
+            (head.getChildAt(0) as TextView).text = "${fecha(g.best.date)} · ${cuantas(g.photos)}" + when {
                 cat == Cat.SIMILAR -> ""; g.exact -> " · idénticos".takeIf { g.best.video } ?: " · idénticas"
                 g.best.video -> " · parece el mismo en otra calidad"; else -> " · parece reenviada"
             }
-            top.getChildAt(1).setOnClickListener {
-                confirm("¿Conservar todas?", "Las ${g.photos.size} de este grupo se quedan en la galería y no te las vuelvo a mostrar en ${cat.title}.", "Sí, conservar") {
+            (head.getChildAt(1) as TextView).text = if (g.best.video) "Conservar todos" else "Conservar todas"
+            head.getChildAt(1).setOnClickListener {
+                confirm(if (g.best.video) "¿Conservar todos?" else "¿Conservar todas?", "${cuantas(g.photos)} de este grupo se quedan en la galería y no te los vuelvo a mostrar en ${cat.title}.", "Sí, conservar") {
                     Store.get(this@GroupsActivity).ignore(g.photos.map { it.id }, cat.key)
                     val a = Undo.kept(this@GroupsActivity, g.photos, cat)
                     drop(g.photos.map { it.id }, emptySet())
