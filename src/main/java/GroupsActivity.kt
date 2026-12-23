@@ -30,8 +30,8 @@ class GroupsActivity : Activity() {
         dark()
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Tocá una foto para marcarla o desmarcarla. Mantenela apretada para verla en grande y comparar."
-            else "Las idénticas ya vienen marcadas. Las que parecen reenvíos de WhatsApp, no: revisalas antes."))
+        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Se conserva la más nítida y de mejor calidad de cada grupo. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
+            else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         tools.addView(pill("Marcar sugeridas") { groups.forEach { suggest(it) }; refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
         tools.addView(pill("Desmarcar todas") { selected.clear(); refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f))
@@ -141,18 +141,19 @@ class GroupsActivity : Activity() {
             val strip = scroll.getChildAt(0) as LinearLayout
             if (strip.tag != g.photos[0].id) { scroll.scrollTo(0, 0); strip.tag = g.photos[0].id }
             while (strip.childCount > g.photos.size) strip.removeViewAt(strip.childCount - 1)
-            while (strip.childCount < g.photos.size) strip.addView(PhotoCell(this@GroupsActivity), LinearLayout.LayoutParams(dp(136), dp(150)).apply { rightMargin = dp(6) })
+            while (strip.childCount < g.photos.size) strip.addView(PhotoCell(this@GroupsActivity), LinearLayout.LayoutParams(dp(172), dp(210)).apply { rightMargin = dp(6) })
+            val sharp = if (cat == Cat.SIMILAR) Grouping.sharpness(g.photos) else emptyMap()
             g.photos.forEachIndexed { k, p ->
                 val c = strip.getChildAt(k) as PhotoCell
                 val sameAsBest = cat == Cat.SIMILAR && p.unit == g.best.unit
                 c.bind(p, p.id in selected, when {
+                    p.id == g.best.id && cat == Cat.SIMILAR -> if (sharp.values.all { it <= (sharp[p.id] ?: 0) }) "La más nítida" else "La mejor"
                     p.id == g.best.id -> "Conservar"
                     sameAsBest -> "Misma toma"
-                    cat == Cat.COPIES -> p.bucket
-                    else -> p.size.human()
-                }, p.id == g.best.id && p.id !in selected)
-                c.setOnClickListener { toggle(p) }
-                c.setOnLongClickListener { CompareActivity.open(this@GroupsActivity, g.photos, p, selected); true }
+                    else -> ""
+                }, p.size.human() + (sharp[p.id]?.let { " · nitidez $it %" } ?: ""), p.id == g.best.id && p.id !in selected)
+                c.onMark { toggle(p) }
+                c.setOnClickListener { CompareActivity.open(this@GroupsActivity, cat, g.photos, p, selected) }
             }
             return row
         }

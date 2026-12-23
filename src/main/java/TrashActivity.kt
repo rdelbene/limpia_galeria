@@ -18,6 +18,7 @@ import android.widget.TextView
 class TrashActivity : Activity() {
     private var items: List<Pair<Photo, Long>> = emptyList()
     private val selected = HashSet<Long>()
+    private val viewed = HashSet<Long>()
     private lateinit var restore: TextView
     private lateinit var delete: TextView
     private lateinit var empty: TextView
@@ -27,13 +28,12 @@ class TrashActivity : Activity() {
         super.onCreate(savedInstanceState)
         dark()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header("Papelera", "Android las borra solo cuando vence el plazo; ahí se libera el espacio. También aparecen las que mandaron otras apps."))
+        root.addView(header("Papelera", "Android las borra solo cuando vence el plazo; ahí se libera el espacio. También aparecen las que mandaron otras apps. Tocá una foto para verla; tocá el círculo para elegirla."))
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         root.addView(GridView(this).apply {
-            numColumns = 3; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@TrashActivity.adapter
+            numColumns = 2; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@TrashActivity.adapter
             setSelector(android.R.color.transparent)
-            setOnItemClickListener { _, _, i, _ -> val id = items[i].first.id; if (!selected.remove(id)) selected.add(id); refresh() }
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val bar = LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), dp(14)) }
         restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { after(it, "recuperadas") } }
@@ -79,6 +79,7 @@ class TrashActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         flow.onResult(request, result)
+        if (request == CompareActivity.REQ) { if (viewed.isNotEmpty()) { viewed.clear(); load() } else refresh() }
     }
 
     private val adapter = object : BaseAdapter() {
@@ -86,10 +87,12 @@ class TrashActivity : Activity() {
         override fun getItem(i: Int) = items[i]
         override fun getItemId(i: Int) = items[i].first.id
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-            val c = old as? PhotoCell ?: PhotoCell(this@TrashActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(126)) }
+            val c = old as? PhotoCell ?: PhotoCell(this@TrashActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(210)) }
             val (p, exp) = items[i]
             val days = ((exp * 1000 - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
-            c.bind(p, false, if (exp > 0) "$days días" else "", p.id in selected)
+            c.bind(p, p.id in selected, if (exp > 0) (if (days == 1L) "Queda 1 día" else "Quedan $days días") else "", danger = false)
+            c.onMark { if (!selected.remove(p.id)) selected.add(p.id); refresh() }
+            c.setOnClickListener { CompareActivity.open(this@TrashActivity, null, items.map { it.first }, p, selected, viewed) }
             return c
         }
     }

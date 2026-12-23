@@ -43,9 +43,9 @@ object Scanner {
             val same = all.filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }.flatten()
             step("Buscando copias idénticas", same.filter { it.sha == null && it.feat?.ok == true }, store) { it.sha = sha(ctx, it.id) }
 
-            // 3. Caras, solo en las fotos que tienen alguna parecida
+            // 3. Nitidez fina y caras, solo en las fotos que tienen alguna parecida
             val inGroups = Results.similar(ctx, all).flatMap { it.photos }
-            step("Mirando las caras", inGroups.filter { it.faces < 0 }, store) { faces(ctx, it) }
+            step("Eligiendo las más nítidas", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
 
             if (!cancel) Prefs(ctx).analyzed = true
         } catch (e: Exception) {
@@ -91,25 +91,28 @@ object Scanner {
         }
     } catch (e: Exception) { null }
 
-    /** Detector de caras que ya trae Android: encuentra caras de frente, no sabe si los ojos están cerrados. */
-    private fun faces(ctx: Context, p: Photo) {
+    /** Caras: el detector que ya trae Android encuentra las de frente, no sabe si los ojos están cerrados. */
+    private fun fine(ctx: Context, p: Photo) {
         try {
-            val b = Images.decode(ctx, p.id, 1024, true)
-            val w = b.width and 1.inv(); val h = b.height
-            val even = if (w == b.width) b else Bitmap.createBitmap(b, 0, 0, w, h)
-            val rgb = even.copy(Bitmap.Config.RGB_565, false)
+            val b = Images.decode(ctx, p.id, 2048, true)
+            val g = ImageMath.gray(pixels(b)); val bw = b.width; val bh = b.height
+            p.fine = ImageMath.fineDetail(g, bw, bh)
+            val k = minOf(1f, 1024f / maxOf(bw, bh))
+            val w = (bw * k).toInt() and 1.inv(); val h = (bh * k).toInt()
+            val rgb = Bitmap.createScaledBitmap(b, w, h, true).copy(Bitmap.Config.RGB_565, false)
             val found = arrayOfNulls<FaceDetector.Face>(8)
             FaceDetector(w, h, 8).findFaces(rgb, found)
             val good = found.filterNotNull().filter { it.confidence() > 0.5f }
-            if (good.isNotEmpty()) {
-                val g = ImageMath.gray(pixels(even)); val mid = android.graphics.PointF()
-                p.faceDetail = good.map { f ->
-                    f.getMidPoint(mid); val d = f.eyesDistance()
-                    ImageMath.detailIn(g, w, h, (mid.x - d).toInt(), (mid.y - d * 0.7f).toInt(), (mid.x + d).toInt(), (mid.y + d * 1.5f).toInt())
-                }.average().toFloat()
-            }
+            val mid = android.graphics.PointF()
+            p.faceDetail = if (good.isEmpty()) 0f else good.map { f ->
+                f.getMidPoint(mid); val d = f.eyesDistance() / k; val x = mid.x / k; val y = mid.y / k
+                ImageMath.detailIn(g, bw, bh, (x - d).toInt(), (y - d * 0.7f).toInt(), (x + d).toInt(), (y + d * 1.5f).toInt())
+            }.average().toFloat()
             p.faces = good.size
-        } catch (e: Exception) { p.faces = 0 } catch (e: OutOfMemoryError) { p.faces = 0 }
+        } catch (e: Exception) { Log.w("LimpiaGaleria", "nitidez de ${p.name}: $e") } catch (e: OutOfMemoryError) { }
+        // Si falló, no se vuelve a intentar en cada apertura
+        if (p.fine < 0) p.fine = 0f
+        if (p.faces < 0) p.faces = 0
     }
 }
 

@@ -18,6 +18,7 @@ class GridActivity : Activity() {
     private lateinit var cat: Cat
     private var photos: List<Photo> = emptyList()
     private val selected = HashSet<Long>()
+    private val viewed = HashSet<Long>()
     private lateinit var go: TextView
     private lateinit var keep: TextView
     private lateinit var empty: TextView
@@ -30,8 +31,8 @@ class GridActivity : Activity() {
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.BLURRY.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         root.addView(header(cat.title, when (cat) {
-            Cat.BLURRY -> "Primero las más borrosas. La app se puede equivocar: mantené apretada una foto para verla en grande."
-            else -> "Primero las más pesadas. Mantené apretada una foto para verla en grande."
+            Cat.BLURRY -> "Primero las más borrosas. La app se puede equivocar: tocá una foto para verla y decidir. El círculo la marca."
+            else -> "Primero las más pesadas. Tocá una foto para verla y decidir. El círculo la marca."
         }))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         tools.addView(pill("Marcar todas") {
@@ -48,10 +49,8 @@ class GridActivity : Activity() {
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         grid = GridView(this).apply {
-            numColumns = 3; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@GridActivity.adapter
+            numColumns = 2; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@GridActivity.adapter
             setSelector(android.R.color.transparent)
-            setOnItemClickListener { _, _, i, _ -> val id = photos[i].id; if (!selected.remove(id)) selected.add(id); refresh() }
-            setOnItemLongClickListener { _, _, i, _ -> CompareActivity.open(this@GridActivity, listOf(photos[i]), photos[i], selected); true }
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
         go = pill("", DANGER, Color.BLACK) {
@@ -92,7 +91,10 @@ class GridActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         trash.onResult(request, result)
-        if (request == CompareActivity.REQ) refresh()
+        if (request == CompareActivity.REQ) {
+            // Las que se eligió conservar en el visor ya no se muestran
+            if (viewed.isNotEmpty()) { remove(viewed.toSet(), false); viewed.clear() } else refresh()
+        }
     }
 
     private val adapter = object : BaseAdapter() {
@@ -100,8 +102,11 @@ class GridActivity : Activity() {
         override fun getItem(i: Int) = photos[i]
         override fun getItemId(i: Int) = photos[i].id
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-            val c = old as? PhotoCell ?: PhotoCell(this@GridActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(126)) }
-            c.bind(photos[i], photos[i].id in selected, photos[i].size.human())
+            val c = old as? PhotoCell ?: PhotoCell(this@GridActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(210)) }
+            val p = photos[i]
+            c.bind(p, p.id in selected, "", p.size.human() + " · " + fecha(p.taken).substringBefore(","))
+            c.onMark { if (!selected.remove(p.id)) selected.add(p.id); refresh() }
+            c.setOnClickListener { CompareActivity.open(this@GridActivity, cat, photos, p, selected, viewed) }
             return c
         }
     }

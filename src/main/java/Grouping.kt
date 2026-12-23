@@ -16,17 +16,24 @@ object Grouping {
         return ImageMath.shiftedCorrelation(a, b) >= SIMILAR[level]
     }
 
-    /** Puntaje para elegir la mejor del grupo. */
-    fun score(p: Photo, maxFaces: Int): Double {
+    /** Nitidez comparable entre las fotos de un grupo. */
+    private fun sharp(p: Photo, fine: Boolean) = if (fine) p.fine else p.feat?.detail ?: 0f
+
+    /** Puntaje para elegir la mejor: manda la nitidez; quemados y resolución desempatan. */
+    private fun score(p: Photo, fine: Boolean, faces: Boolean): Double {
         val f = p.feat ?: return -99.0
-        var s = ln(1.0 + f.detail)
-        if (maxFaces > 0) {
-            // Con gente, lo que importa es que se vean las caras y que estén nítidas
-            s = 0.4 * s + 0.6 * ln(1.0 + p.faceDetail) - 0.5 * (maxFaces - max(0, p.faces))
-        }
-        s -= 2.5 * f.clip
-        s += 0.15 * ln(max(1L, p.pixels).toDouble())
-        return s
+        var s = ln(1.0 + sharp(p, fine))
+        // Si en todas se ven las mismas caras, pesa también que estén nítidas ellas y no el fondo
+        if (faces) s = 0.5 * s + 0.5 * ln(1.0 + p.faceDetail)
+        return s - 2.0 * f.clip + 0.15 * ln(max(1L, p.pixels).toDouble())
+    }
+
+    /** Nitidez de cada foto respecto de la más nítida del grupo, de 0 a 100. */
+    fun sharpness(photos: List<Photo>): Map<Long, Int> {
+        val fine = photos.all { it.fine >= 0 }
+        val top = photos.maxOf { sharp(it, fine) }
+        if (top <= 0f) return emptyMap()
+        return photos.associate { it.id to (100 * kotlin.math.sqrt(sharp(it, fine) / top)).toInt() }
     }
 
     /** Parecidas: misma carpeta, sacadas con poca diferencia de tiempo. */
@@ -53,8 +60,12 @@ object Grouping {
     }
 
     fun rank(units: List<List<Photo>>): Group {
-        val maxFaces = units.maxOf { u -> u.maxOf { it.faces } }
-        val best = units.maxWithOrNull(compareBy<List<Photo>>({ u -> u.any { it.favorite } }, { u -> u.maxOf { score(it, maxFaces) } }))!!
+        val all = units.flatten()
+        val fine = all.all { it.fine >= 0 }
+        val counts = units.map { u -> u.maxOf { it.faces } }.distinct()
+        val faces = counts.size == 1 && counts[0] > 0
+        // Una favorita queda protegida igual, pero no desplaza a la más nítida
+        val best = units.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
         val rest = units.filter { it !== best }
         return Group(best + rest.flatten(), best[0],
             rest.flatten().filter { !it.favorite }.map { it.id }.toSet())

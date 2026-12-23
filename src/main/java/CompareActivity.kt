@@ -1,6 +1,7 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -20,80 +21,157 @@ import android.widget.TextView
 import java.util.concurrent.Executors
 
 /**
- * Foto en grande. Al tocar otra del grupo cambia la imagen pero se mantienen el zoom y el lugar,
- * que es la forma más fácil de ver cuál está más nítida.
+ * Foto en grande, con las acciones del menú desde donde se abrió. Deslizar pasa a la siguiente.
+ * En un grupo, al cambiar de foto se mantienen el zoom y el lugar, que es la forma más fácil de comparar nitidez.
  */
 class CompareActivity : Activity() {
     private lateinit var view: ZoomView
     private lateinit var info: TextView
-    private lateinit var action: TextView
+    private lateinit var leftBtn: TextView
+    private lateinit var rightBtn: TextView
     private val strip = ArrayList<PhotoCell>()
+    private var stripScroll: HorizontalScrollView? = null
     private val exec = Executors.newSingleThreadExecutor()
     private val cache = LruCache<Long, Bitmap>(3)
+    private lateinit var s: Session
     private var photos: List<Photo> = emptyList()
-    private lateinit var selected: MutableSet<Long>
-    private lateinit var now: Photo
+    private var sharp: Map<Long, Int> = emptyMap()
+    private var at = 0
+    private val flow = TrashFlow(this)
+    private val grouped get() = s.cat == Cat.SIMILAR || s.cat == Cat.COPIES
+    private val now get() = photos[at]
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dark()
-        val s = session
         // Android cerró la app mientras estaba en segundo plano: se vuelve a la lista
-        if (s == null) { finish(); return }
-        photos = s.photos; selected = s.selected; now = s.first
+        s = session ?: run { finish(); return }
+        photos = s.photos; at = photos.indexOf(s.first).coerceAtLeast(0)
+        if (s.cat == Cat.SIMILAR) sharp = Grouping.sharpness(photos)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
-        info = label("", 13f, TEXT2).apply { setPadding(dp(14), dp(10), dp(14), dp(8)) }
+        info = label("", 13f, TEXT2).apply { setPadding(dp(14), dp(10), dp(14), dp(8)); setTextIsSelectable(true) }
         root.addView(info)
-        view = ZoomView(this)
+        view = ZoomView(this).apply { onSwipe = { go(at + it) } }
         root.addView(view, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        if (photos.size > 1) {
+        if (grouped && photos.size > 1) {
             val l = LinearLayout(this).apply { setPadding(dp(8), dp(8), dp(8), 0) }
-            for (p in photos) {
-                val c = PhotoCell(this); strip.add(c)
-                c.setOnClickListener { now = p; show() }
+            photos.forEachIndexed { i, _ ->
+                val c = PhotoCell(this, true); strip.add(c)
+                c.isClickable = true; c.setOnClickListener { go(i) }; c.onMark { go(i) }
                 l.addView(c, LinearLayout.LayoutParams(dp(72), dp(72)).apply { rightMargin = dp(4) })
             }
-            root.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(l) })
+            stripScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(l) }
+            root.addView(stripScroll)
         }
-        action = pill("") {
-            if (now.favorite) toast("Es favorita: está protegida")
-            else { if (!selected.remove(now.id)) selected.add(now.id); show() }
-        }
-        root.addView(action, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(14), dp(10), dp(14), dp(14)) })
+        leftBtn = pill("") { onLeft() }; rightBtn = pill("") { onRight() }
+        root.addView(LinearLayout(this).apply {
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+            addView(leftBtn, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
+            addView(rightBtn, LinearLayout.LayoutParams(0, MATCH, 1f))
+        })
         setContentView(root)
         show()
     }
 
-    private fun show() {
+    private fun go(i: Int) {
+        if (i !in photos.indices) return
+        at = i
+        if (!grouped) view.reset()
+        show()
+    }
+
+    private fun onLeft() {
         val p = now
-        info.text = "${p.name}\n${fecha(p.taken)} · ${p.width}×${p.height} · ${p.size.human()} · ${p.bucket}"
-        val del = p.id in selected
-        action.text = if (p.favorite) "★ Favorita, protegida" else if (del) "Marcada para borrar · tocá para conservar" else "Se conserva · tocá para marcarla"
-        action.background = rounded(if (del) 0xFFB71C1C.toInt() else 0xFF00695C.toInt(), dpf(22f))
-        photos.forEachIndexed { i, q -> strip.getOrNull(i)?.bind(q, q.id in selected, "", q.id == p.id) }
+        when {
+            s.cat == null -> flow.start(listOf(p.id), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { toast("Recuperada"); gone(p) } }
+            grouped -> { // dejar solo esta
+                s.selected.addAll(photos.filter { it.id != p.id && !it.favorite && !(s.cat == Cat.SIMILAR && it.unit == p.unit) }.map { it.id })
+                photos.filter { it.id == p.id || (s.cat == Cat.SIMILAR && it.unit == p.unit) }.forEach { s.selected.remove(it.id) }
+                toast("Se conserva esta y se marcan las demás"); show()
+            }
+            else -> {
+                Store.get(this).ignore(listOf(p.id), s.cat!!.key)
+                toast("Se conserva. No te la vuelvo a mostrar"); gone(p)
+            }
+        }
+    }
+
+    private fun onRight() {
+        val p = now
+        if (s.cat == null) {
+            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${p.name} se va a borrar definitivamente. No se puede recuperar.")
+                .setPositiveButton("Borrar") { _, _ -> flow.start(listOf(p.id), TrashFlow.Op.DELETE) { ok -> if (ok.isNotEmpty()) { toast("Borrada"); gone(p) } } }
+                .setNegativeButton("Cancelar", null).show()
+            return
+        }
+        if (p.favorite) return toast("Es favorita: está protegida")
+        if (s.selected.remove(p.id)) return show()
+        s.selected.add(p.id)
+        // En las listas largas, al marcar se pasa sola a la siguiente
+        if (!grouped && at < photos.size - 1) go(at + 1) else show()
+    }
+
+    /** La foto ya se resolvió: sale de la lista y se muestra la que sigue. */
+    private fun gone(p: Photo) {
+        s.done?.add(p.id); s.selected.remove(p.id)
+        photos = photos.filter { it.id != p.id }
+        if (photos.isEmpty()) { finish(); return }
+        at = at.coerceAtMost(photos.size - 1)
+        view.reset(); show()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        flow.onResult(request, result)
+    }
+
+    private fun show() {
+        val p = now; val del = p.id in s.selected
+        info.text = "${at + 1} de ${photos.size} · ${p.name}\n📁 ${p.folder}\n${fecha(p.taken)} · ${p.width}×${p.height} · ${p.size.human()}" +
+            (sharp[p.id]?.let { " · nitidez $it %" } ?: "")
+        when {
+            s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }
+            grouped -> { leftBtn.text = "Dejar solo esta"; rightBtn.text = if (p.favorite) "★ Protegida" else if (del) "Marcada ✕\nTocá para conservar" else "Se conserva\nTocá para marcar" }
+            else -> { leftBtn.text = "Conservar"; rightBtn.text = if (del) "Marcada ✕\nTocá para desmarcar" else "Marcar para borrar" }
+        }
+        leftBtn.background = rounded(0xFF00695C.toInt(), dpf(22f))
+        rightBtn.background = rounded(if (del || s.cat == null) 0xFFB71C1C.toInt() else 0xFF2C3238.toInt(), dpf(22f))
+        photos.forEachIndexed { i, q -> strip.getOrNull(i)?.bind(q, q.id in s.selected, "", highlight = i == at) }
+        strip.getOrNull(at)?.let { c -> stripScroll?.post { stripScroll?.smoothScrollTo((c.left - dp(120)).coerceAtLeast(0), 0) } }
+        load(p, true)
+        photos.getOrNull(at + 1)?.let { load(it, false) } // la siguiente queda lista
+    }
+
+    private fun load(p: Photo, visible: Boolean) {
         val hit = cache.get(p.id)
-        if (hit != null) { view.set(hit); return }
+        if (hit != null) { if (visible) view.set(hit); return }
+        if (visible && !grouped) view.set(null)
         exec.execute {
-            if (now.id != p.id) return@execute
-            val b = try { Images.decode(this, p.id, 3000, false) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+            // Ya se pasó de largo
+            if (isDestroyed || (photos.getOrNull(at)?.id != p.id && photos.getOrNull(at + 1)?.id != p.id)) return@execute
+            val b = cache.get(p.id) ?: try { Images.decode(this, p.id, 3000, false) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
-                if (b == null) toast("No se pudo abrir la foto")
-                else { cache.put(p.id, b); if (now.id == p.id) view.set(b) }
+                if (b != null) cache.put(p.id, b)
+                if (photos.getOrNull(at)?.id == p.id) { if (b != null) view.set(b) else toast("No se pudo abrir la foto") }
             }
         }
     }
 
     override fun onDestroy() { super.onDestroy(); exec.shutdownNow() }
 
-    private class Session(val photos: List<Photo>, val first: Photo, val selected: MutableSet<Long>)
+    private class Session(val cat: Cat?, val photos: List<Photo>, val first: Photo, val selected: MutableSet<Long>, val done: MutableSet<Long>?)
 
     companion object {
         const val REQ = 72
         private var session: Session? = null
-        /** [selected] es el conjunto de la pantalla que llama: lo que se marca acá queda marcado allá. */
-        fun open(act: Activity, photos: List<Photo>, first: Photo, selected: MutableSet<Long>) {
-            session = Session(photos, first, selected)
+        /**
+         * [cat] null = papelera. [selected] es el conjunto de la pantalla que llama: lo que se marca acá queda marcado allá.
+         * En [done] quedan las que ya se resolvieron en el visor (conservadas, recuperadas o borradas).
+         */
+        fun open(act: Activity, cat: Cat?, photos: List<Photo>, first: Photo, selected: MutableSet<Long>, done: MutableSet<Long>? = null) {
+            session = Session(cat, photos, first, selected, done)
             act.startActivityForResult(Intent(act, CompareActivity::class.java), REQ)
         }
     }
@@ -108,7 +186,11 @@ class ZoomView(ctx: Context) : View(ctx) {
     private val m = Matrix()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    fun set(b: Bitmap) { bmp = b; clamp(); invalidate() }
+    /** Deslizar con la foto entera a la vista: +1 siguiente, -1 anterior. */
+    var onSwipe: (Int) -> Unit = {}
+
+    fun set(b: Bitmap?) { bmp = b; clamp(); invalidate() }
+    fun reset() { zoom = 1f; cx = 0.5f; cy = 0.5f }
 
     private fun fit(b: Bitmap) = minOf(width.toFloat() / b.width, height.toFloat() / b.height)
 
@@ -142,6 +224,10 @@ class ZoomView(ctx: Context) : View(ctx) {
             val s = fit(b) * zoom
             cx += dx / (b.width * s); cy += dy / (b.height * s)
             clamp(); invalidate(); return true
+        }
+        override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+            if (zoom < 1.05f && kotlin.math.abs(vx) > kotlin.math.abs(vy) * 1.5f && kotlin.math.abs(vx) > 600) onSwipe(if (vx < 0) 1 else -1)
+            return true
         }
         override fun onDoubleTap(e: MotionEvent): Boolean { zoomTo(if (zoom > 1.5f) 1f else 4f, e.x, e.y); return true }
     })

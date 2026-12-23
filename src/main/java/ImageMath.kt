@@ -131,6 +131,29 @@ object ImageMath {
         return blurs[(blurs.size * 0.15f).toInt()] to detail
     }
 
+    /**
+     * Nitidez para comparar tomas de la misma escena, sobre una versión de 2048 px.
+     * El grano también parece detalle: se suaviza un poco y se resta lo que hay en las zonas más lisas.
+     */
+    fun fineDetail(raw: IntArray, w: Int, h: Int): Float {
+        if (w < 80 || h < 80) return 0f
+        val g = smooth(raw, w, h); val n = 12
+        val e = ArrayList<Float>(n * n)
+        for (ty in 0 until n) for (tx in 0 until n) {
+            var s = 0.0; var c = 0
+            for (y in max(2, ty * h / n) until min(h - 2, (ty + 1) * h / n)) for (x in max(2, tx * w / n) until min(w - 2, (tx + 1) * w / n)) {
+                val i = y * w + x
+                val v = (4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]) / 8.0
+                s += v * v; c++
+            }
+            if (c > 0) e.add((s / c).toFloat())
+        }
+        e.sort()
+        val noise = e.take(e.size / 10 + 1).average()
+        val top = e.takeLast(e.size / 4).average()
+        return max(0.0, top - 1.5 * noise).toFloat() // algo más que el piso: entre dos igual de nítidas, gana la de menos grano
+    }
+
     /** Detalle fino dentro de un rectángulo (para las caras). */
     fun detailIn(g: IntArray, w: Int, h: Int, l: Int, t: Int, r: Int, b: Int): Float {
         var s = 0.0; var n = 0

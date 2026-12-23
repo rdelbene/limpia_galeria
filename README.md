@@ -2,11 +2,13 @@
 
 App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca fotos que sobran y las manda a la papelera de Android. Las fotos se analizan en el celular y no se mandan a ningún lado; internet se usa solo para buscar y bajar versiones nuevas de la app. No borra nada sin la confirmación de Android.
 
-- **Parecidas:** misma carpeta, sacadas con poca diferencia de tiempo y con la misma escena. Propone conservar la mejor según nitidez, exposición y caras. El original y su copia `_HDRx` de Nivel HDR (o el JPG y el DNG de una toma) cuentan como una sola foto.
+- **Parecidas:** misma carpeta, sacadas con poca diferencia de tiempo y con la misma escena. Propone conservar la más nítida (medida a 2048 px, descontando el grano); zonas quemadas, resolución y caras desempatan. El original y su copia `_HDRx` de Nivel HDR (o el JPG y el DNG de una toma) cuentan como una sola foto.
 - **Copias:** archivos idénticos (SHA-256) en cualquier carpeta, y fotos recomprimidas por WhatsApp. Las segundas son una sospecha y no vienen marcadas.
 - **Borrosas:** mide la nitidez por zonas, para no confundir un fondo desenfocado con una foto movida. No vienen marcadas. Solo mira DCIM.
 - **Capturas y WhatsApp viejas:** según la antigüedad elegida en Ajustes. No vienen marcadas.
 - **Papelera:** recuperar o borrar para siempre.
+
+Cada foto muestra nombre y carpeta. Al tocarla se abre en grande con las acciones de ese menú; el círculo la marca.
 
 Las favoritas están protegidas. El análisis corre en segundo plano; después del primero, solo mira lo nuevo.
 

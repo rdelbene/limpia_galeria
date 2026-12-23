@@ -34,9 +34,12 @@ class Photo(
     /** Cantidad de caras (-1 = sin medir) y nitidez dentro de ellas. */
     var faces = -1
     var faceDetail = 0f
+    /** Nitidez medida a mayor resolución, solo en fotos con parecidas (-1 = sin medir). */
+    var fine = -1f
 
     /** Original + copia de Nivel HDR (_HDRx2.5), o JPG + DNG de la misma toma: son una sola foto. */
     val unit: String by lazy { "$bucketId/" + unitName(name) }
+    val folder get() = path.trimEnd('/').ifEmpty { bucket }
     val pixels get() = width.toLong() * height
 
     companion object {

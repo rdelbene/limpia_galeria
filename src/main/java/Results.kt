@@ -77,8 +77,9 @@ class Results(
             val ignBlur = st.ignored(Cat.BLURRY.key)
             val blurry = all.filter { it.kind == Kind.NORMAL && !it.favorite && it.path.startsWith("DCIM", true) && it.id !in ignBlur &&
                 it.feat?.let { f -> Grouping.isBlurry(f, p.blurLevel) } == true }.sortedByDescending { it.feat!!.blur }
-            return Results(all.size, all.count { it.feat == null },
-                mapOf(Cat.SIMILAR to similar(ctx, all), Cat.COPIES to exact + wa),
+            val sim = similar(ctx, all)
+            return Results(all.size, all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
+                mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa),
                 mapOf(Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)))
         }
     }
