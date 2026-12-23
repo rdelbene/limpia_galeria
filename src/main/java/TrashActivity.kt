@@ -1,0 +1,96 @@
+package com.rdelbene.limpiagaleria
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.GridView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** La papelera de Android (la comparten todas las apps de galería). */
+class TrashActivity : Activity() {
+    private var items: List<Pair<Photo, Long>> = emptyList()
+    private val selected = HashSet<Long>()
+    private lateinit var restore: TextView
+    private lateinit var delete: TextView
+    private lateinit var empty: TextView
+    private val flow = TrashFlow(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+        root.addView(header("Papelera", "Android las borra solo cuando vence el plazo; ahí se libera el espacio. También aparecen las que mandaron otras apps."))
+        empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
+        root.addView(empty)
+        root.addView(GridView(this).apply {
+            numColumns = 3; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@TrashActivity.adapter
+            setSelector(android.R.color.transparent)
+            setOnItemClickListener { _, _, i, _ -> val id = items[i].first.id; if (!selected.remove(id)) selected.add(id); refresh() }
+        }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val bar = LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), dp(14)) }
+        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { after(it, "recuperadas") } }
+        delete = pill("", DANGER, Color.BLACK) {
+            val t = target()
+            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${fotos(t.size)} se van a borrar definitivamente. No se pueden recuperar.")
+                .setPositiveButton("Borrar") { _, _ -> flow.start(t, TrashFlow.Op.DELETE) { after(it, "borradas") } }
+                .setNegativeButton("Cancelar", null).show()
+        }
+        bar.addView(restore, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+        bar.addView(delete, LinearLayout.LayoutParams(0, WRAP, 1f))
+        root.addView(bar)
+        setContentView(root)
+        load()
+    }
+
+    private fun target() = if (selected.isEmpty()) items.map { it.first.id } else items.map { it.first.id }.filter { it in selected }
+
+    private fun after(ok: Set<Long>, what: String) {
+        if (ok.isEmpty()) return
+        toast("${fotos(ok.size)} $what"); load()
+    }
+
+    private fun load() {
+        Thread {
+            val l = try { Gallery.trashed(applicationContext) } catch (e: Exception) { emptyList() }
+            runOnUiThread { if (!isDestroyed) { items = l; selected.clear(); refresh() } }
+        }.start()
+    }
+
+    private fun refresh() {
+        val t = target().toSet(); val bytes = items.filter { it.first.id in t }.sumOf { it.first.size }
+        val which = if (selected.isEmpty()) "todas" else "${selected.size}"
+        restore.text = "Recuperar $which"
+        delete.text = "Borrar $which (${bytes.human()})"
+        for (b in listOf(restore, delete)) { b.isEnabled = items.isNotEmpty(); b.alpha = if (items.isEmpty()) 0.4f else 1f }
+        empty.text = "La papelera está vacía"
+        empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        flow.onResult(request, result)
+    }
+
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = items.size
+        override fun getItem(i: Int) = items[i]
+        override fun getItemId(i: Int) = items[i].first.id
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+            val c = old as? PhotoCell ?: PhotoCell(this@TrashActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(126)) }
+            val (p, exp) = items[i]
+            val days = ((exp * 1000 - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
+            c.bind(p, false, if (exp > 0) "$days días" else "", p.id in selected)
+            return c
+        }
+    }
+}

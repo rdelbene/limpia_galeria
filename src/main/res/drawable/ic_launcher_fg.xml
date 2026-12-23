@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tres fotos apiladas y una tilde: queda la mejor -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#4DB6AC" android:pathData="M42,28h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#80CBC4" android:pathData="M36,34h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,40h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <path android:fillColor="#FFB74D" android:pathData="M36,46a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z" />
+    <path android:fillColor="#26A69A" android:pathData="M29,71l11,-13l7,8l6,-7l12,12z" />
+    <path android:fillColor="#FFC107" android:pathData="M70,60a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" />
+    <path android:fillColor="#263238" android:pathData="M68.5,76.5l-5,-5l2,-2l3,3l6.5,-6.5l2,2z" />
+</vector>

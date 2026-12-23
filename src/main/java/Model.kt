@@ -1,0 +1,65 @@
+package com.rdelbene.limpiagaleria
+
+/* Datos y reglas sin nada de Android, para poder probarlos en una computadora. */
+
+enum class Kind { NORMAL, SCREENSHOT, WHATSAPP }
+
+/** Lo que se mide una sola vez por foto y queda guardado. */
+class Features(
+    val ok: Boolean,
+    val hashH: Long = 0, val hashV: Long = 0,
+    /** Miniatura gris de 24x24. */
+    val sig: ByteArray = ByteArray(0),
+    val r: Int = 0, val g: Int = 0, val b: Int = 0,
+    val std: Float = 0f,
+    /** 0 = nítida, 1 = borrosa, -1 = sin zonas con detalle para juzgar. */
+    val blur: Float = -1f,
+    /** Energía de detalle fino de las mejores zonas. */
+    val detail: Float = 0f,
+    /** Fracción de píxeles quemados o en negro total. */
+    val clip: Float = 0f,
+    val w: Int = 0, val h: Int = 0
+) {
+    val mean get() = (r * 77 + g * 150 + b * 29) shr 8
+}
+
+class Photo(
+    val id: Long, val name: String, val path: String,
+    val bucketId: Long, val bucket: String,
+    val size: Long, val taken: Long, val modified: Long,
+    val width: Int, val height: Int, val favorite: Boolean, val kind: Kind
+) {
+    var feat: Features? = null
+    var sha: String? = null
+    /** Cantidad de caras (-1 = sin medir) y nitidez dentro de ellas. */
+    var faces = -1
+    var faceDetail = 0f
+
+    /** Original + copia de Nivel HDR (_HDRx2.5), o JPG + DNG de la misma toma: son una sola foto. */
+    val unit: String by lazy { "$bucketId/" + unitName(name) }
+    val pixels get() = width.toLong() * height
+
+    companion object {
+        private val HDR = Regex("_HDRx\\d+([.,]\\d+)?")
+        fun unitName(name: String) =
+            name.substringBeforeLast('.').replace(HDR, "").replace(Regex(" \\(\\d+\\)$"), "").lowercase()
+
+        fun kindOf(path: String, name: String): Kind {
+            val p = path.lowercase()
+            return when {
+                "whatsapp" in p -> Kind.WHATSAPP
+                "screenshot" in p || "capturas de pantalla" in p || name.startsWith("screenshot", true) -> Kind.SCREENSHOT
+                else -> Kind.NORMAL
+            }
+        }
+    }
+}
+
+/** Un grupo de fotos equivalentes. [suggested] = ids que convendría borrar. */
+class Group(val photos: List<Photo>, val best: Photo, val suggested: Set<Long>, val exact: Boolean = false)
+
+fun Long.human(): String = when {
+    this >= 1L shl 30 -> String.format(java.util.Locale("es", "AR"), "%.1f GB", this / 1073741824.0)
+    this >= 1L shl 20 -> "${this / 1048576} MB"
+    else -> "${this / 1024} KB"
+}

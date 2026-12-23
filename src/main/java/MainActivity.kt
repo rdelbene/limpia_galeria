@@ -1,0 +1,182 @@
+package com.rdelbene.limpiagaleria
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Inicio: analizar y ver cuánto se puede liberar en cada categoría. */
+class MainActivity : Activity() {
+    private lateinit var box: LinearLayout
+    private val ui = Handler(Looper.getMainLooper())
+    private var seen = -1
+    private var autoTried = false
+    private var loading = false
+    private var failed = false
+    private var drawnRunning = false
+    private lateinit var barTitle: TextView
+    private lateinit var barCount: TextView
+    private lateinit var bar: ProgressBar
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark()
+        box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(24), dp(18), dp(24))
+        }
+        setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(box) })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        draw()
+        if (Gallery.allowed(this)) reload()
+        ui.post(tick)
+    }
+
+    override fun onPause() { super.onPause(); ui.removeCallbacks(tick) }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (seen >= 0 && seen != Scanner.finished) reload()
+            seen = Scanner.finished
+            if (Scanner.running != drawnRunning) draw() else if (Scanner.running) progress()
+            ui.postDelayed(this, 600)
+        }
+    }
+
+    private fun reload() {
+        if (loading) return
+        loading = true
+        Results.load(this) { r ->
+            loading = false; failed = r == null
+            if (isDestroyed) return@load
+            // Después del primer análisis, lo nuevo se mira solo al abrir la app
+            if (r != null && r.pending > 0 && Prefs(this).analyzed && !Scanner.running && !autoTried) {
+                scan()
+            }
+            draw()
+        }
+    }
+
+    private fun scan() {
+        autoTried = true
+        try { ScanService.start(this) } catch (e: Exception) { toast("No se pudo empezar: ${e.message}") }
+        ui.postDelayed({ draw() }, 300)
+    }
+
+    private fun draw() {
+        box.removeAllViews()
+        drawnRunning = Scanner.running
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label("Limpia Galería", 28f, Color.WHITE, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        head.addView(pill("Ajustes") { startActivity(Intent(this, SettingsActivity::class.java)) })
+        box.addView(head)
+        if (!Gallery.allowed(this)) return drawPermission()
+
+        val r = Results.current
+        box.addView(label(when {
+            r == null && failed -> "No se pudo leer la galería. Cerrá la app y volvé a abrirla."
+            r == null -> "Leyendo la galería…"
+            r.pending > 0 -> "${fotos(r.total)} · ${r.pending} sin analizar"
+            else -> "${fotos(r.total)}, todas analizadas"
+        }, 14f, TEXT2).apply { setPadding(0, dp(4), 0, dp(14)) })
+
+        if (Scanner.running) drawProgress()
+        else if (r == null || r.pending > 0) {
+            box.addView(pill(if (Prefs(this).analyzed) "Analizar fotos nuevas" else "Analizar la galería", ACCENT, Color.BLACK) { scan() }, row(dp(6)))
+            if (!Prefs(this).analyzed) box.addView(label("La primera vez tarda. Podés salir de la app: sigue en segundo plano y no usa internet.", 13f, TEXT2), row(dp(12)))
+        }
+        Scanner.error?.let { box.addView(label("El último análisis falló: $it", 13f, DANGER), row(dp(12))) }
+        if (r != null) {
+            val p = Prefs(this)
+            card(r, Cat.SIMILAR, "🖼️", "Tomas repetidas de la misma escena")
+            card(r, Cat.COPIES, "📑", "La misma foto guardada más de una vez")
+            card(r, Cat.BLURRY, "🌫️", "Movidas o fuera de foco")
+            card(r, Cat.SHOTS, "📱", "Capturas de pantalla de más de ${p.shotDays} días")
+            card(r, Cat.WHATSAPP, "💬", "Fotos recibidas hace más de ${p.waDays} días")
+        }
+        entry("🗑️", "Papelera", "Ver y recuperar lo que mandaste a la papelera") { startActivity(Intent(this, TrashActivity::class.java)) }
+    }
+
+    private fun drawPermission() {
+        box.addView(label("Para comparar las fotos necesito acceso a todas, no solo a algunas. La app no tiene permiso de internet: nada sale del celular.", 15f, TEXT2)
+            .apply { setPadding(0, dp(14), 0, dp(14)) })
+        box.addView(pill("Dar acceso a las fotos", ACCENT, Color.BLACK) { requestPermissions(Gallery.permissions(), 1) }, row(dp(8)))
+        box.addView(pill("Abrir los permisos de Android") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }, row(0))
+    }
+
+    override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
+        if (Gallery.allowed(this)) { draw(); reload() }
+        else toast("Elegí \"Permitir todas\". Si no aparece, usá el botón de permisos de Android.")
+    }
+
+    private fun drawProgress() {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14)); background = rounded(CARD, dpf(16f))
+        }
+        barTitle = label("", 16f, Color.WHITE, true)
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        barCount = label("", 13f, TEXT2).apply { setPadding(0, dp(4), 0, dp(8)) }
+        c.addView(barTitle)
+        c.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
+        c.addView(barCount)
+        progress()
+        c.addView(pill("Detener") { Scanner.cancel = true; progress() })
+        box.addView(c, row(dp(12)))
+    }
+
+    /** Actualiza el avance sin rearmar la pantalla, para no perder un toque a mitad de camino. */
+    private fun progress() {
+        barTitle.text = if (Scanner.cancel) "Deteniendo…" else Scanner.phase
+        bar.isIndeterminate = Scanner.total == 0
+        bar.max = Scanner.total; bar.progress = Scanner.done
+        barCount.text = if (Scanner.total == 0) "Preparando…" else "${Scanner.done} de ${Scanner.total}"
+    }
+
+    private fun card(r: Results, c: Cat, icon: String, sub: String) {
+        val (n, bytes) = r.summary(c)
+        val groups = r.groups[c]?.size
+        val line = when {
+            n == 0 && groups != null && groups > 0 -> "$groups grupos para mirar"
+            n == 0 -> "Nada para limpiar"
+            groups != null -> "Sobran ${fotos(n)} en $groups grupos · ${bytes.human()}"
+            else -> "${fotos(n)} · ${bytes.human()}"
+        }
+        entry(icon, c.title, sub, line, n > 0) {
+            if (n == 0 && (groups ?: 0) == 0) toast("Nada para limpiar acá")
+            else startActivity(Intent(this, if (groups != null) GroupsActivity::class.java else GridActivity::class.java).putExtra("cat", c.name))
+        }
+    }
+
+    private fun entry(icon: String, title: String, sub: String, line: String? = null, strong: Boolean = false, onClick: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14)); background = rounded(CARD, dpf(16f))
+            setOnClickListener { onClick() }
+        }
+        row.addView(label(icon, 28f).apply { setPadding(0, 0, dp(14), 0); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(label(title, 18f, Color.WHITE, true))
+        if (line != null) t.addView(label(line, 14f, if (strong) ACCENT else TEXT2, strong))
+        t.addView(label(sub, 13f, TEXT2))
+        row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
+        box.addView(row, row(dp(10)))
+    }
+
+    private fun row(bottom: Int) = LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = bottom }
+}

@@ -1,0 +1,108 @@
+package com.rdelbene.limpiagaleria
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.GridView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** Borrosas, capturas y WhatsApp: una grilla donde no viene nada marcado. */
+class GridActivity : Activity() {
+    private lateinit var cat: Cat
+    private var photos: List<Photo> = emptyList()
+    private val selected = HashSet<Long>()
+    private lateinit var go: TextView
+    private lateinit var keep: TextView
+    private lateinit var empty: TextView
+    private lateinit var grid: GridView
+    private val trash = TrashFlow(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark()
+        cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.BLURRY.name)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+        root.addView(header(cat.title, when (cat) {
+            Cat.BLURRY -> "Primero las más borrosas. La app se puede equivocar: mantené apretada una foto para verla en grande."
+            else -> "Primero las más pesadas. Mantené apretada una foto para verla en grande."
+        }))
+        val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
+        tools.addView(pill("Marcar todas") {
+            if (selected.size == photos.size) selected.clear() else selected.addAll(photos.map { it.id })
+            refresh()
+        }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+        keep = pill("Conservar") {
+            Store.get(this).ignore(selected, cat.key)
+            toast("Listo, no te las vuelvo a mostrar")
+            remove(selected.toSet(), false)
+        }
+        tools.addView(keep, LinearLayout.LayoutParams(0, WRAP, 1f))
+        root.addView(tools)
+        empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
+        root.addView(empty)
+        grid = GridView(this).apply {
+            numColumns = 3; horizontalSpacing = dp(3); verticalSpacing = dp(3); adapter = this@GridActivity.adapter
+            setSelector(android.R.color.transparent)
+            setOnItemClickListener { _, _, i, _ -> val id = photos[i].id; if (!selected.remove(id)) selected.add(id); refresh() }
+            setOnItemLongClickListener { _, _, i, _ -> CompareActivity.open(this@GridActivity, listOf(photos[i]), photos[i], selected); true }
+        }
+        root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        go = pill("", DANGER, Color.BLACK) {
+            trash.start(selected.toList(), TrashFlow.Op.TRASH) { ok ->
+                if (ok.isNotEmpty()) {
+                    toast("${fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
+                    remove(ok, true)
+                }
+            }
+        }
+        root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
+        setContentView(root)
+        Results.current?.let { show(it) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r) }
+    }
+
+    private fun show(r: Results) { photos = r.lists[cat].orEmpty(); refresh() }
+
+    private fun remove(ids: Set<Long>, gone: Boolean) {
+        selected.removeAll(ids)
+        val r = Results.current ?: return
+        val n = if (gone) r.without(ids)
+        else Results(r.total, r.pending, r.groups, r.lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l })
+        Results.current = n
+        show(n)
+    }
+
+    private fun refresh() {
+        val s = photos.filter { it.id in selected }
+        go.text = if (s.isEmpty()) "Nada marcado" else "Mover ${fotos(s.size)} a la papelera (${s.sumOf { it.size }.human()})"
+        go.isEnabled = s.isNotEmpty(); go.alpha = if (s.isEmpty()) 0.4f else 1f
+        keep.isEnabled = s.isNotEmpty(); keep.alpha = go.alpha
+        empty.text = "No queda nada para limpiar acá"
+        empty.visibility = if (photos.isEmpty()) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        trash.onResult(request, result)
+        if (request == CompareActivity.REQ) refresh()
+    }
+
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = photos.size
+        override fun getItem(i: Int) = photos[i]
+        override fun getItemId(i: Int) = photos[i].id
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+            val c = old as? PhotoCell ?: PhotoCell(this@GridActivity).apply { layoutParams = AbsListView.LayoutParams(MATCH, dp(126)) }
+            c.bind(photos[i], photos[i].id in selected, photos[i].size.human())
+            return c
+        }
+    }
+}

@@ -1,0 +1,160 @@
+package com.rdelbene.limpiagaleria
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+
+/** Parecidas y copias: un grupo por fila, con la que conviene conservar primero. */
+class GroupsActivity : Activity() {
+    private lateinit var cat: Cat
+    private var groups: List<Group> = emptyList()
+    private val selected = HashSet<Long>()
+    /** Grupos que ya pasaron por la pantalla (por su primera foto). */
+    private val seen = HashSet<Long>()
+    private lateinit var go: TextView
+    private lateinit var empty: TextView
+    private val trash = TrashFlow(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark()
+        cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
+        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Tocá una foto para marcarla o desmarcarla. Mantenela apretada para verla en grande y comparar."
+            else "Las idénticas ya vienen marcadas. Las que parecen reenvíos de WhatsApp, no: revisalas antes."))
+        val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
+        tools.addView(pill("Marcar sugeridas") { groups.forEach { suggest(it) }; refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+        tools.addView(pill("Desmarcar todas") { selected.clear(); refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        root.addView(tools)
+        empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
+        root.addView(empty)
+        root.addView(ListView(this).apply { adapter = this@GroupsActivity.adapter; divider = null; setSelector(android.R.color.transparent) },
+            LinearLayout.LayoutParams(MATCH, 0, 1f))
+        go = pill("", DANGER, Color.BLACK) { ask() }
+        root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
+        setContentView(root)
+        Results.current?.let { show(it, true) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r, true) }
+    }
+
+    private fun suggest(g: Group) { selected.removeAll(g.photos.map { it.id }.toSet()); selected.addAll(g.suggested) }
+
+    private fun show(r: Results, first: Boolean) {
+        groups = r.groups[cat].orEmpty()
+        if (first) groups.forEach { if (cat == Cat.SIMILAR || it.exact) suggest(it) }
+        refresh()
+    }
+
+    private fun refresh() {
+        val ph = groups.flatMap { it.photos }.filter { it.id in selected }
+        go.text = if (ph.isEmpty()) "Nada marcado" else "Mover ${fotos(ph.size)} a la papelera (${ph.sumOf { it.size }.human()})"
+        go.isEnabled = ph.isNotEmpty(); go.alpha = if (ph.isEmpty()) 0.4f else 1f
+        empty.text = "No queda ningún grupo"
+        empty.visibility = if (groups.isEmpty()) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun ask() {
+        val hit = groups.filter { g -> g.photos.any { it.id in selected } }
+        val unseen = hit.filter { it.photos[0].id !in seen }
+        val whole = hit.filter { g -> g.photos.all { it.id in selected } }
+        val b = AlertDialog.Builder(this)
+        when {
+            whole.isNotEmpty() -> b.setTitle("No queda ninguna")
+                .setMessage("En ${whole.size} ${if (whole.size == 1) "grupo marcaste" else "grupos marcaste"} todas las fotos. ¿Las mando igual a la papelera?")
+                .setPositiveButton("Sí, todas") { _, _ -> move(hit) }
+                .setNegativeButton("Revisar", null).show()
+            unseen.isNotEmpty() && unseen.size < hit.size -> b.setTitle("Hay grupos sin mirar")
+                .setMessage("${unseen.size} de los ${hit.size} grupos marcados todavía no pasaron por la pantalla.")
+                .setPositiveButton("Solo los que vi") { _, _ -> move(hit - unseen.toSet()) }
+                .setNeutralButton("Todos") { _, _ -> move(hit) }
+                .setNegativeButton("Cancelar", null).show()
+            else -> move(hit)
+        }
+    }
+
+    private fun move(from: List<Group>) {
+        val ids = from.flatMap { it.photos }.map { it.id }.filter { it in selected }
+        trash.start(ids, TrashFlow.Op.TRASH) { ok ->
+            if (ok.isEmpty()) return@start
+            // Lo que quedó en un grupo ya revisado no se vuelve a proponer
+            val kept = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.map { it.id }.filter { it !in ok && it !in selected }
+            drop(kept, ok)
+            toast("${fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
+        }
+    }
+
+    private fun drop(ignore: List<Long>, gone: Set<Long>) {
+        Store.get(this).ignore(ignore, cat.key)
+        selected.removeAll(gone); selected.removeAll(ignore.toSet())
+        val ign = ignore.toSet()
+        var r = (Results.current ?: return).without(gone)
+        r = Results(r.total, r.pending, r.groups.mapValues { (c, gs) -> if (c == cat) gs.filter { g -> g.photos.none { it.id in ign } } else gs }, r.lists)
+        Results.current = r
+        show(r, false)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        trash.onResult(request, result)
+        if (request == CompareActivity.REQ) refresh()
+    }
+
+    private fun toggle(p: Photo) {
+        if (p.favorite) return toast("Es favorita: está protegida")
+        if (!selected.remove(p.id)) selected.add(p.id)
+        refresh()
+    }
+
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = groups.size
+        override fun getItem(i: Int) = groups[i]
+        override fun getItemId(i: Int) = groups[i].photos[0].id
+
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+            val g = groups[i]
+            val row = old as? LinearLayout ?: LinearLayout(this@GroupsActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), 0, dp(12))
+                val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, dp(16), dp(4)) }
+                top.addView(label("", 13f, TEXT2), LinearLayout.LayoutParams(0, WRAP, 1f))
+                top.addView(label("Conservar todas", 13f, ACCENT, true).apply { setPadding(dp(10), dp(10), 0, dp(10)) })
+                addView(top)
+                addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(LinearLayout(context)) })
+            }
+            seen.add(g.photos[0].id)
+            val top = row.getChildAt(0) as LinearLayout
+            (top.getChildAt(0) as TextView).text = "${fecha(g.best.taken)} · ${g.photos.size} fotos" + when {
+                cat == Cat.SIMILAR -> ""; g.exact -> " · idénticas"; else -> " · parece reenviada"
+            }
+            top.getChildAt(1).setOnClickListener { drop(g.photos.map { it.id }, emptySet()); toast("Listo, no te lo vuelvo a mostrar") }
+            val scroll = row.getChildAt(1) as HorizontalScrollView
+            val strip = scroll.getChildAt(0) as LinearLayout
+            if (strip.tag != g.photos[0].id) { scroll.scrollTo(0, 0); strip.tag = g.photos[0].id }
+            while (strip.childCount > g.photos.size) strip.removeViewAt(strip.childCount - 1)
+            while (strip.childCount < g.photos.size) strip.addView(PhotoCell(this@GroupsActivity), LinearLayout.LayoutParams(dp(136), dp(150)).apply { rightMargin = dp(6) })
+            g.photos.forEachIndexed { k, p ->
+                val c = strip.getChildAt(k) as PhotoCell
+                val sameAsBest = cat == Cat.SIMILAR && p.unit == g.best.unit
+                c.bind(p, p.id in selected, when {
+                    p.id == g.best.id -> "Conservar"
+                    sameAsBest -> "Misma toma"
+                    cat == Cat.COPIES -> p.bucket
+                    else -> p.size.human()
+                }, p.id == g.best.id && p.id !in selected)
+                c.setOnClickListener { toggle(p) }
+                c.setOnLongClickListener { CompareActivity.open(this@GroupsActivity, g.photos, p, selected); true }
+            }
+            return row
+        }
+    }
+}
