@@ -38,13 +38,19 @@ class GridActivity : Activity() {
         }))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         tools.addView(pill("Marcar todas") {
-            if (selected.size == photos.size) selected.clear() else selected.addAll(photos.map { it.id })
+            val before = HashSet(selected); val all = selected.size < photos.size
+            if (all) selected.addAll(photos.map { it.id }) else selected.clear()
             refresh()
+            undoBar(if (all) "Marcaste ${cuantas(photos)}" else "Desmarcaste todas") { selected.clear(); selected.addAll(before); refresh() }
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
         keep = pill("Conservar") {
-            Store.get(this).ignore(selected, cat.key)
-            toast("Listo, no te las vuelvo a mostrar")
-            remove(selected.toSet(), false)
+            val l = photos.filter { it.id in selected }
+            confirm("¿Conservar ${cuantas(l)}?", "Se quedan en la galería y no te las vuelvo a mostrar en ${cat.title}.", "Sí, conservar") {
+                Store.get(this).ignore(l.map { it.id }, cat.key)
+                val a = Undo.kept(this, l, cat)
+                remove(l.map { it.id }.toSet(), false)
+                undoBar(a.text) { Undo.run(this, trash, a) { reload() } }
+            }
         }
         tools.addView(keep, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
@@ -65,8 +71,9 @@ class GridActivity : Activity() {
         go = pill("", DANGER, Color.BLACK) {
             trash.start(photos.filter { it.id in selected }, TrashFlow.Op.TRASH) { ok ->
                 if (ok.isNotEmpty()) {
-                    toast("${cuantas(photos.filter { it.id in ok })} en la papelera. Se pueden recuperar durante unos 30 días.")
+                    val a = Undo.trashed(this, photos.filter { it.id in ok }, cat)
                     remove(ok, true)
+                    undoBar(a.text) { Undo.run(this, trash, a) { reload() } }
                 }
             }
         }
@@ -84,6 +91,8 @@ class GridActivity : Activity() {
             toast(if (photos.isEmpty()) "No encontré nada" else "Encontré ${cuantas(photos)}")
         }
     }
+
+    private fun reload() = Results.load(this) { r -> if (r != null && !isDestroyed) show(r) }
 
     private fun show(r: Results) { photos = r.lists[cat].orEmpty(); refresh() }
 

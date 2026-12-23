@@ -65,7 +65,8 @@ object Grouping {
         val counts = units.map { u -> u.maxOf { it.faces } }.distinct()
         val faces = counts.size == 1 && counts[0] > 0
         // Una favorita queda protegida igual, pero no desplaza a la más nítida
-        val best = units.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
+        // A igual calidad se queda la que no tiene "(1)" en el nombre
+        val best = units.sortedBy { u -> Photo.isNumbered(u[0].name) }.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
         val rest = units.filter { it !== best }
         return Group(best + rest.flatten(), best[0],
             rest.flatten().filter { !it.favorite }.map { it.id }.toSet())
@@ -81,7 +82,7 @@ object Grouping {
     /** Copias idénticas byte a byte, en cualquier carpeta. */
     fun exactGroups(photos: List<Photo>): List<Group> =
         photos.filter { !it.sha.isNullOrEmpty() }.groupBy { it.sha }.values.filter { it.size >= 2 }.map { g ->
-            val s = g.sortedWith(compareBy({ keepOrder(it) }, { it.taken }, { it.id }))
+            val s = g.sortedWith(compareBy({ keepOrder(it) }, { Photo.isNumbered(it.name) }, { it.taken }, { it.id }))
             Group(s, s[0], s.drop(1).filter { !it.favorite }.map { it.id }.toSet(), true)
         }
 
@@ -137,6 +138,12 @@ object Grouping {
         }
         return groups.filter { it.size > 1 }.map { g -> Group(g, g[0], g.drop(1).filter { !it.favorite }.map { it.id }.toSet()) }
     }
+
+    /** De cada "foto" + "foto(1)" en que se borrarían todas, la que convendría dejar. */
+    fun lastOfName(g: Group, selected: Set<Long>): List<Photo> =
+        g.photos.groupBy { "${it.bucketId}/" + Photo.baseName(it.name) }.values
+            .filter { l -> l.any { Photo.isNumbered(it.name) } && l.size > 1 && l.all { it.id in selected } }
+            .map { l -> l.sortedBy { Photo.isNumbered(it.name) }.first() }
 
     /** Límite de la medida de borrosidad: 0 solo las muy borrosas, 1 normal, 2 más exigente. */
     val BLUR_LIMIT = floatArrayOf(0.80f, 0.72f, 0.64f)

@@ -1,7 +1,6 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -126,9 +125,15 @@ class QuickActivity : Activity() {
     }
 
     private fun move(leaving: Boolean) {
-        trash.start(marked.values.toList(), TrashFlow.Op.TRASH) { ok ->
+        val gone = marked.values.toList()
+        trash.start(gone, TrashFlow.Op.TRASH) { ok ->
             if (ok.isNotEmpty()) {
-                toast("${cuantas(marked.values.filter { it.id in ok })} en la papelera. Se pueden recuperar durante unos 30 días.")
+                val a = Undo.trashed(this, marked.values.filter { it.id in ok }, cat)
+                if (!leaving) undoBar(a.text, 136) { Undo.run(this, trash, a) {
+                    // Vuelven al principio de lo que falta repasar
+                    val back = gone.filter { it.id in ok }
+                    queue = back + queue.drop(at); at = 0; history.clear(); show()
+                } }
                 Results.current = Results.current?.without(ok)
                 // Lo que ya se movió no se puede deshacer desde acá
                 history.clear()
@@ -142,15 +147,14 @@ class QuickActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (marked.isEmpty()) { finish(); return }
-        AlertDialog.Builder(this).setTitle("Tenés ${cuantas(marked.values)} para borrar").setMessage("Todavía no se movieron a la papelera.")
-            .setPositiveButton("Mover a la papelera") { _, _ -> move(true) }
-            .setNegativeButton("Salir sin borrar") { _, _ -> finish() }
-            .setNeutralButton("Seguir", null).show()
+        choose("Tenés ${cuantas(marked.values)} para borrar", listOf(
+            Option("🗑", "Mover a la papelera", "Después se pueden recuperar", true) { move(true) },
+            Option("↩", "Salir sin borrar", "Se quedan en la galería") { finish() }), "Todavía no se movieron a la papelera.")
     }
 
     override fun onPause() {
         super.onPause()
-        if (kept.isNotEmpty()) { Results.current = Results.current?.hide(cat, kept.toSet()); kept.clear() }
+        if (kept.isNotEmpty()) { Undo.kept(this, history.filter { it.second && it.first.id in kept }.map { it.first }, cat); Results.current = Results.current?.hide(cat, kept.toSet()); kept.clear() }
     }
 
     override fun onDestroy() { super.onDestroy(); exec.shutdownNow() }

@@ -1,7 +1,6 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -129,13 +128,24 @@ class CompareActivity : Activity() {
         when {
             s.cat == null -> flow.start(listOf(p), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { Store.get(this).restored(ok); toast("Recuperada"); gone(p) } }
             grouped -> { // dejar solo esta
+                val before = HashSet(s.selected)
                 s.selected.addAll(photos.filter { it.id != p.id && !it.favorite && !(s.cat == Cat.SIMILAR && it.unit == p.unit) }.map { it.id })
                 photos.filter { it.id == p.id || (s.cat == Cat.SIMILAR && it.unit == p.unit) }.forEach { s.selected.remove(it.id) }
-                toast("Se conserva esta y se marcan las demás"); show()
+                show()
+                undoBar("Se conserva esta y se marcan las demás") { s.selected.clear(); s.selected.addAll(before); show() }
             }
             else -> {
                 Store.get(this).ignore(listOf(p.id), s.cat!!.key)
-                toast("Se conserva. No te la vuelvo a mostrar"); gone(p)
+                val a = Undo.kept(this, listOf(p), s.cat!!); val pos = at; val was = p.id in s.selected
+                // La última: se cierra el visor y se deshace desde el inicio
+                gone(p)
+                if (!isFinishing) undoBar("Conservaste ${p.name}") {
+                    Undo.run(this, flow, a) {
+                        s.done?.remove(p.id); if (was) s.selected.add(p.id)
+                        photos = photos.toMutableList().apply { add(pos.coerceAtMost(size), p) }
+                        go(pos)
+                    }
+                }
             }
         }
     }
@@ -143,9 +153,9 @@ class CompareActivity : Activity() {
     private fun onRight() {
         val p = now
         if (s.cat == null) {
-            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${p.name} se va a borrar definitivamente. No se puede recuperar.")
-                .setPositiveButton("Borrar") { _, _ -> flow.start(listOf(p), TrashFlow.Op.DELETE) { ok -> if (ok.isNotEmpty()) { toast("Borrada"); gone(p) } } }
-                .setNegativeButton("Cancelar", null).show()
+            confirm("¿Borrar para siempre?", "${p.name} se va a borrar definitivamente. Esto no se puede deshacer.", "Borrar", true) {
+                flow.start(listOf(p), TrashFlow.Op.DELETE) { ok -> if (ok.isNotEmpty()) { toast("Borrada"); gone(p) } }
+            }
             return
         }
         if (p.favorite) return toast("Es favorita: está protegida")

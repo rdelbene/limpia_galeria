@@ -77,19 +77,17 @@ fun Context.header(title: String, sub: String): android.widget.LinearLayout = an
 /** Una opción de [Activity.choose]: ícono, título y explicación. */
 class Option(val icon: String, val title: String, val sub: String, val main: Boolean = false, val run: () -> Unit)
 
-/** Panel que sube desde abajo, con una tarjeta por opción. */
-fun android.app.Activity.choose(title: String, options: List<Option>) {
-    val d = android.app.Dialog(this)
-    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-    val box = android.widget.LinearLayout(this).apply {
-        orientation = android.widget.LinearLayout.VERTICAL
-        setPadding(dp(16), dp(10), dp(16), dp(16))
-        val r = dpf(26f)
-        background = GradientDrawable().apply { setColor(0xFF181B1F.toInt()); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+/** Pregunta antes de algo delicado. */
+fun android.app.Activity.confirm(title: String, message: String, yes: String, danger: Boolean = false, run: () -> Unit) =
+    panel(title, message) { box, d ->
+        val bar = android.widget.LinearLayout(this)
+        bar.addView(pill("Cancelar") { d.dismiss() }, android.widget.LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(10) })
+        bar.addView(pill(yes, if (danger) DANGER else ACCENT, Color.BLACK) { d.dismiss(); run() }, android.widget.LinearLayout.LayoutParams(0, MATCH, 1f))
+        box.addView(bar)
     }
-    box.addView(android.view.View(this).apply { background = rounded(0xFF4A5157.toInt(), dpf(2f)) },
-        android.widget.LinearLayout.LayoutParams(dp(40), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
-    box.addView(label(title, 20f, Color.WHITE, true).apply { setPadding(dp(4), 0, dp(4), dp(14)) })
+
+/** Una tarjeta por opción. */
+fun android.app.Activity.choose(title: String, options: List<Option>, message: String = "") = panel(title, message) { box, d ->
     for (o in options) {
         val row = android.widget.LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -110,6 +108,23 @@ fun android.app.Activity.choose(title: String, options: List<Option>) {
         box.addView(row, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
     }
     box.addView(pill("Cancelar", 0, TEXT2) { d.dismiss() }, android.widget.LinearLayout.LayoutParams(MATCH, WRAP))
+}
+
+/** Panel que sube desde abajo. */
+private fun android.app.Activity.panel(title: String, message: String, fill: (android.widget.LinearLayout, android.app.Dialog) -> Unit) {
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val box = android.widget.LinearLayout(this).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        setPadding(dp(16), dp(10), dp(16), dp(16))
+        val r = dpf(26f)
+        background = GradientDrawable().apply { setColor(0xFF181B1F.toInt()); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+    }
+    box.addView(android.view.View(this).apply { background = rounded(0xFF4A5157.toInt(), dpf(2f)) },
+        android.widget.LinearLayout.LayoutParams(dp(40), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
+    box.addView(label(title, 20f, Color.WHITE, true).apply { setPadding(dp(4), 0, dp(4), dp(if (message.isEmpty()) 14 else 6)) })
+    if (message.isNotEmpty()) box.addView(label(message, 15f, TEXT2).apply { setPadding(dp(4), 0, dp(4), dp(18)) })
+    fill(box, d)
     d.setContentView(android.widget.ScrollView(this).apply { addView(box) })
     d.window?.apply {
         setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))

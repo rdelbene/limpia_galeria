@@ -32,6 +32,12 @@ object Gallery {
     fun photos(ctx: Context): List<Photo> = query(ctx, null, false)
     fun videos(ctx: Context): List<Photo> = if (videosAllowed(ctx)) query(ctx, null, true) else emptyList()
 
+    /** De [l], las que ya no están en la galería. */
+    fun missing(ctx: Context, l: List<Photo>): List<Photo> {
+        val now = (photos(ctx) + (if (l.any { it.video }) videos(ctx) else emptyList())).map { it.id }.toSet()
+        return l.filter { it.id !in now }
+    }
+
     fun trashed(ctx: Context): List<Pair<Photo, Long>> {
         val exp = HashMap<Long, Long>()
         val l = query(ctx, exp, false) + (if (videosAllowed(ctx)) query(ctx, exp, true) else emptyList())

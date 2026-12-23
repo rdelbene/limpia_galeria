@@ -49,8 +49,17 @@ class Photo(
     companion object {
         const val NOT_TRIED = -1
         private val HDR = Regex("_HDRx\\d+([.,]\\d+)?")
-        fun unitName(name: String) =
-            name.substringBeforeLast('.').replace(HDR, "").replace(Regex(" \\(\\d+\\)$"), "").lowercase()
+        private val HDR_LOW = Regex("_hdrx\\d+([.,]\\d+)?")
+        private val NUMBERED = Regex("[ _]?\\(\\d+\\)$")
+        fun unitName(name: String): String {
+            val b = name.substringBeforeLast('.').lowercase()
+            // "foto" y "foto(1)" son dos archivos distintos: solo la copia de Nivel HDR cuenta como la misma foto
+            return if (HDR.containsMatchIn(name)) b.replace(NUMBERED, "").replace(HDR_LOW, "") else b
+        }
+        /** "foto" y "foto(1)" comparten este nombre. */
+        fun baseName(name: String) = name.substringBeforeLast('.').replace(NUMBERED, "").lowercase()
+        /** Nombre de copia, como "foto(1)" o "foto (2)". */
+        fun isNumbered(name: String) = NUMBERED.containsMatchIn(name.substringBeforeLast('.'))
 
         fun kindOf(path: String, name: String): Kind {
             val p = path.lowercase()

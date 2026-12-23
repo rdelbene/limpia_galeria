@@ -13,9 +13,11 @@ object Research {
         val o = ArrayList<Option>()
         o.add(Option("↻", "Buscar cambios", "Lo nuevo y lo recuperado. Respeta lo que elegiste conservar.", true) { go(act, cat, start) })
         if (kept > 0) o.add(Option("👁", "Mostrar también lo que conservé", "Vuelve a proponer ${if (kept == 1) "el archivo que elegiste" else "los $kept archivos que elegiste"} conservar.") {
-            st.clearIgnored(cat); go(act, cat, start)
+            act.confirm("¿Volver a mostrarlo?", "Se olvida lo que elegiste conservar${if (cat == null) "" else " en ${cat.title}"} y te lo vuelvo a proponer. No se borra ningún archivo.", "Sí, mostrar") { st.clearIgnored(cat); go(act, cat, start) }
         })
-        if (cat == null) o.add(Option("⟲", "Analizar todo desde cero", "Mide otra vez cada foto y video. Tarda como la primera vez.") { st.clearMeasured(); go(act, null, start) })
+        if (cat == null) o.add(Option("⟲", "Analizar todo desde cero", "Mide otra vez cada foto y video. Tarda como la primera vez.") {
+            act.confirm("¿Analizar todo desde cero?", "Puede tardar varios minutos. No se borra ningún archivo ni se olvida lo que conservaste.", "Sí, analizar") { st.clearMeasured(); go(act, null, start) }
+        })
         if (o.size == 1) o[0].run() else act.choose(if (cat == null) "Buscar todo de nuevo" else "Buscar de nuevo en ${cat.title}", o)
     }
 

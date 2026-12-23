@@ -1,7 +1,6 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -23,6 +22,8 @@ class GroupsActivity : Activity() {
     private val seen = HashSet<Long>()
     private lateinit var go: TextView
     private lateinit var again: TextView
+    /** Pares "foto" + "foto(1)" que ya se confirmó borrar. */
+    private val pairsOk = HashSet<Long>()
     private lateinit var empty: TextView
     private val trash = TrashFlow(this)
 
@@ -35,8 +36,8 @@ class GroupsActivity : Activity() {
             else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
-        tools.addView(pill("Marcar sugeridas") { groups.forEach { suggest(it) }; refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
-        tools.addView(pill("Desmarcar todas") { selected.clear(); refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        tools.addView(pill("Marcar sugeridas") { mark("Marcaste las sugeridas") { groups.forEach { suggest(it) } } }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
+        tools.addView(pill("Desmarcar todas") { mark("Desmarcaste todas") { selected.clear() } }, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
         again = pill("↻ Buscar de nuevo") { Research.ask(this, cat) { search() } }
         root.addView(again, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
@@ -63,8 +64,10 @@ class GroupsActivity : Activity() {
     private fun suggest(g: Group) { selected.removeAll(g.photos.map { it.id }.toSet()); selected.addAll(g.suggested) }
 
     private fun show(r: Results, first: Boolean) {
+        // Los grupos que ya estaban conservan lo marcado a mano; los nuevos o recuperados arrancan con la sugerencia
+        val known = groups.map { g -> g.photos.map { it.id }.toSet() }.toSet()
         groups = r.groups[cat].orEmpty()
-        if (first) groups.forEach { if (cat == Cat.SIMILAR || it.exact) suggest(it) }
+        groups.filter { g -> first || g.photos.map { it.id }.toSet() !in known }.forEach { if (cat == Cat.SIMILAR || it.exact) suggest(it) }
         refresh()
     }
 
@@ -81,17 +84,19 @@ class GroupsActivity : Activity() {
         val hit = groups.filter { g -> g.photos.any { it.id in selected } }
         val unseen = hit.filter { it.photos[0].id !in seen }
         val whole = hit.filter { g -> g.photos.all { it.id in selected } }
-        val b = AlertDialog.Builder(this)
+        val pairs = hit.flatMap { Grouping.lastOfName(it, selected) }.filter { it.id !in pairsOk }
         when {
-            whole.isNotEmpty() -> b.setTitle("No queda ninguna")
-                .setMessage("En ${whole.size} ${if (whole.size == 1) "grupo marcaste" else "grupos marcaste"} todas las fotos. ¿Las mando igual a la papelera?")
-                .setPositiveButton("Sí, todas") { _, _ -> move(hit) }
-                .setNegativeButton("Revisar", null).show()
-            unseen.isNotEmpty() && unseen.size < hit.size -> b.setTitle("Hay grupos sin mirar")
-                .setMessage("${unseen.size} de los ${hit.size} grupos marcados todavía no pasaron por la pantalla.")
-                .setPositiveButton("Solo los que vi") { _, _ -> move(hit - unseen.toSet()) }
-                .setNeutralButton("Todos") { _, _ -> move(hit) }
-                .setNegativeButton("Cancelar", null).show()
+            whole.isNotEmpty() -> confirm("No va a quedar ninguna", "En ${whole.size} ${if (whole.size == 1) "grupo marcaste" else "grupos marcaste"} todas las copias, por ejemplo \"${whole[0].best.name}\". ¿Las mando igual a la papelera?", "Sí, todas", true) { move(hit) }
+            pairs.isNotEmpty() -> choose("Vas a borrar una foto y también su copia", listOf(
+                Option("✓", "Dejar una de cada par", if (pairs.size == 1) "Se queda ${pairs[0].name}" else "Se quedan ${pairs.size} archivos", true) {
+                    pairs.forEach { selected.remove(it.id) }; refresh(); ask()
+                },
+                Option("🗑", "Borrar las dos", "Queda la mejor foto de cada grupo") { pairsOk.addAll(pairs.map { it.id }); ask() }),
+                "Por ejemplo \"${pairs[0].name}\" y la que tiene un número entre paréntesis.")
+            unseen.isNotEmpty() && unseen.size < hit.size -> choose("Hay grupos sin mirar", listOf(
+                Option("👁", "Solo los que vi", "${hit.size - unseen.size} grupos", true) { move(hit - unseen.toSet()) },
+                Option("🗑", "Todos", "Los ${hit.size} grupos marcados") { move(hit) }),
+                "${unseen.size} de los ${hit.size} grupos marcados todavía no pasaron por la pantalla.")
             else -> move(hit)
         }
     }
@@ -109,8 +114,30 @@ class GroupsActivity : Activity() {
                 Store.get(this).resolve(k, gone, cat.key); kept.addAll(k)
             }
             drop(kept, ok)
-            toast("${if (cat == Cat.VIDEO_COPIES) videos(ok.size) else fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
+            val gone = from.flatMap { it.photos }.filter { it.id in ok }
+            val stay = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.filter { it.id !in ok }
+            val a = Undo.trashed(this, gone, cat)
+            undoBar(a.text + if (stay.size == 1) ". Se conserva ${stay[0].name}" else ". Se conservan ${cuantas(stay)}") { Undo.run(this, trash, a) { reload() } }
+            check(stay, a)
         }
+    }
+
+    /** Control: lo que tenía que quedar, ¿sigue en la galería? */
+    private fun check(stay: List<Photo>, a: Action) {
+        Thread {
+            val lost = try { Gallery.missing(applicationContext, stay) } catch (e: Exception) { emptyList() }
+            if (lost.isNotEmpty()) runOnUiThread {
+                if (!isDestroyed) confirm("Falta algo que tenía que quedar", "\"${lost[0].name}\" (${lost[0].folder}) ya no está en la galería. ¿Recupero lo que se movió recién?", "Recuperar") { Undo.run(this, trash, a) { reload() } }
+            }
+        }.start()
+    }
+
+    private fun reload() = Results.load(this) { r -> if (r != null && !isDestroyed) show(r, false) }
+
+    private fun mark(text: String, change: () -> Unit) {
+        val before = HashSet(selected)
+        change(); refresh()
+        undoBar(text) { selected.clear(); selected.addAll(before); refresh() }
     }
 
     private fun drop(ignore: List<Long>, gone: Set<Long>) {
@@ -156,7 +183,14 @@ class GroupsActivity : Activity() {
                 cat == Cat.SIMILAR -> ""; g.exact -> " · idénticos".takeIf { g.best.video } ?: " · idénticas"
                 g.best.video -> " · parece el mismo en otra calidad"; else -> " · parece reenviada"
             }
-            top.getChildAt(1).setOnClickListener { Store.get(this@GroupsActivity).ignore(g.photos.map { it.id }, cat.key); drop(g.photos.map { it.id }, emptySet()); toast("Listo, no te lo vuelvo a mostrar") }
+            top.getChildAt(1).setOnClickListener {
+                confirm("¿Conservar todas?", "Las ${g.photos.size} de este grupo se quedan en la galería y no te las vuelvo a mostrar en ${cat.title}.", "Sí, conservar") {
+                    Store.get(this@GroupsActivity).ignore(g.photos.map { it.id }, cat.key)
+                    val a = Undo.kept(this@GroupsActivity, g.photos, cat)
+                    drop(g.photos.map { it.id }, emptySet())
+                    undoBar(a.text) { Undo.run(this@GroupsActivity, trash, a) { reload() } }
+                }
+            }
             val scroll = row.getChildAt(1) as HorizontalScrollView
             val strip = scroll.getChildAt(0) as LinearLayout
             if (strip.tag != g.photos[0].id) { scroll.scrollTo(0, 0); strip.tag = g.photos[0].id }

@@ -35,9 +35,9 @@ class SettingsActivity : Activity() {
         val ex = p.excluded
         item("Carpetas", if (ex.isEmpty()) "Se revisan todas" else "Sin revisar: ${ex.size}") { folders() }
         item("Volver a mostrar lo que conservé", "Olvida los \"Conservar\"") {
-            AlertDialog.Builder(this).setTitle("¿Volver a mostrarlo todo?").setMessage("Los grupos y fotos que elegiste conservar van a aparecer de nuevo.")
-                .setPositiveButton("Sí") { _, _ -> Store.get(this).clearIgnored(); Results.current = null; toast("Listo") }
-                .setNegativeButton("Cancelar", null).show()
+            confirm("¿Volver a mostrarlo todo?", "Los grupos y fotos que elegiste conservar van a aparecer de nuevo. No se borra ningún archivo.", "Sí, mostrar") {
+                Store.get(this).clearIgnored(); Results.current = null; toast("Listo")
+            }
         }
         item("Buscar actualización", "Versión instalada: ${Updater.versionName(this)}. También se busca sola una vez por día.") {
             toast("Buscando…")

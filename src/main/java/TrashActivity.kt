@@ -1,7 +1,6 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -36,12 +35,16 @@ class TrashActivity : Activity() {
             setSelector(android.R.color.transparent)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val bar = LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), dp(14)) }
-        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { Store.get(this).restored(it); after(it, "recuperado") } }
+        restore = pill("", ACCENT, Color.BLACK) {
+            val t = target()
+            fun run() = flow.start(t, TrashFlow.Op.RESTORE) { Store.get(this).restored(it); after(it, "recuperado") }
+            if (selected.isEmpty()) confirm("¿Recuperar todo?", "Vuelven a la galería ${cuantas(t)}. Si querés solo algunas, tocá antes su círculo.", "Recuperar todo") { run() } else run()
+        }
         delete = pill("", DANGER, Color.BLACK) {
             val t = target()
-            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${cuantas(t)} se van a borrar definitivamente. No se pueden recuperar.")
-                .setPositiveButton("Borrar") { _, _ -> flow.start(t, TrashFlow.Op.DELETE) { after(it, "borrado") } }
-                .setNegativeButton("Cancelar", null).show()
+            confirm("¿Borrar para siempre?", "Vas a borrar definitivamente ${cuantas(t)}. Esto no se puede deshacer.", "Borrar", true) {
+                flow.start(t, TrashFlow.Op.DELETE) { after(it, "borrado") }
+            }
         }
         bar.addView(restore, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
         bar.addView(delete, LinearLayout.LayoutParams(0, WRAP, 1f))

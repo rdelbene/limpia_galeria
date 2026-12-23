@@ -14,6 +14,8 @@ Cada foto muestra nombre y carpeta. Al tocarla se abre en grande con las accione
 
 Se puede buscar de nuevo todo o un solo ítem, con o sin lo que se eligió conservar. Si una foto vuelve de la papelera, su grupo reaparece.
 
+Lo último que se hizo se puede deshacer con la barra que aparece abajo o desde "Deshacer" en el inicio.
+
 Las favoritas están protegidas. El análisis corre en segundo plano; después del primero, solo mira lo nuevo.
 
 ## Código

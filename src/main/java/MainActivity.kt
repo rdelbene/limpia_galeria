@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var loading = false
     private var stale = false
     private var failed = false
+    private val trash = TrashFlow(this)
     private var drawnRunning = false
     private var drawnUpdate = ""
     private var updateText: TextView? = null
@@ -86,6 +87,12 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        trash.onResult(request, result)
+    }
+
     private fun scan() {
         try { ScanService.start(this) } catch (e: Exception) { toast("No se pudo empezar: ${e.message}") }
         ui.postDelayed({ draw() }, 300)
@@ -130,6 +137,11 @@ class MainActivity : Activity() {
             card(r, Cat.BLURRY, "🌫️", "Movidas o fuera de foco")
             card(r, Cat.SHOTS, "📱", "Capturas de pantalla de más de ${p.shotDays} días")
             card(r, Cat.WHATSAPP, "💬", "Fotos recibidas hace más de ${p.waDays} días")
+        }
+        Store.get(this).actions().firstOrNull()?.let { a ->
+            entry("↩️", "Deshacer", "Tocá para volver atrás esto u otra acción anterior", "${a.text} · ${Undo.where(a)}", true) {
+                Undo.history(this, trash) { draw(); reload() }
+            }
         }
         entry("🗑️", "Papelera", "Ver y recuperar lo que mandaste a la papelera") { startActivity(Intent(this, TrashActivity::class.java)) }
     }

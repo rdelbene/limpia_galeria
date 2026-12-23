@@ -6,19 +6,20 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Lo medido de cada foto, para no analizarla dos veces, y lo que se pidió no volver a mostrar. */
-class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 3) {
+class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE f(id INTEGER PRIMARY KEY, size INTEGER, modified INTEGER, ok INTEGER, hh INTEGER, hv INTEGER, sig BLOB, " +
             "r INTEGER, g INTEGER, b INTEGER, std REAL, blur REAL, detail REAL, clip REAL, w INTEGER, h INTEGER, sha TEXT, faces INTEGER DEFAULT -1, fdetail REAL DEFAULT 0, fine REAL DEFAULT -1)")
         db.execSQL("CREATE TABLE ignored(id INTEGER, cat TEXT, PRIMARY KEY(id, cat))")
-        db.execSQL(RESOLVED)
+        db.execSQL(RESOLVED); db.execSQL(ACTIONS)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
         // Sin perder lo ya analizado
         if (old < 2) db.execSQL("ALTER TABLE f ADD COLUMN fine REAL DEFAULT -1")
         if (old < 3) db.execSQL(RESOLVED)
+        if (old < 4) db.execSQL(ACTIONS)
     }
 
     /** Completa cada foto con lo guardado, si el archivo no cambió desde entonces. */
@@ -79,6 +80,25 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
         }
     }
 
+    fun addAction(trash: Boolean, cat: String, text: String, items: List<Pair<Long, Boolean>>): Action {
+        val now = System.currentTimeMillis()
+        val id = writableDatabase.insert("actions", null, ContentValues().apply {
+            put("time", now); put("trash", if (trash) 1 else 0); put("cat", cat); put("text", text)
+            put("items", items.joinToString(",") { (if (it.second) "v" else "f") + it.first })
+        })
+        writableDatabase.execSQL("DELETE FROM actions WHERE id NOT IN (SELECT id FROM actions ORDER BY id DESC LIMIT 30)")
+        return Action(id, now, trash, cat, text, items)
+    }
+
+    fun actions(): List<Action> = ArrayList<Action>().apply {
+        readableDatabase.rawQuery("SELECT id,time,trash,cat,text,items FROM actions ORDER BY id DESC", null).use { c ->
+            while (c.moveToNext()) add(Action(c.getLong(0), c.getLong(1), c.getInt(2) == 1, c.getString(3), c.getString(4),
+                c.getString(5).split(",").filter { it.length > 1 }.map { it.substring(1).toLong() to (it[0] == 'v') }))
+        }
+    }
+
+    fun removeAction(id: Long) { writableDatabase.delete("actions", "id=?", arrayOf(id.toString())) }
+
     private fun tx(body: (SQLiteDatabase) -> Unit) {
         val db = writableDatabase
         db.beginTransaction()
@@ -86,6 +106,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
     }
 
     companion object {
+        private const val ACTIONS = "CREATE TABLE actions(id INTEGER PRIMARY KEY AUTOINCREMENT, time INTEGER, trash INTEGER, cat TEXT, text TEXT, items TEXT)"
         private const val RESOLVED = "CREATE TABLE resolved(id INTEGER, cat TEXT, gone INTEGER)"
         @Volatile private var one: Store? = null
         fun get(ctx: Context): Store = one ?: synchronized(this) { one ?: Store(ctx.applicationContext).also { one = it } }
