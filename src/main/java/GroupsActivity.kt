@@ -27,6 +27,7 @@ class GroupsActivity : Activity() {
     private lateinit var empty: TextView
     private lateinit var list: ListView
     private var moved: Moved? = null
+    private var movedAt = 0
     private val trash = TrashFlow(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +49,7 @@ class GroupsActivity : Activity() {
         list = ListView(this).apply { adapter = this@GroupsActivity.adapter; divider = null; setSelector(android.R.color.transparent) }
         root.addView(list,
             LinearLayout.LayoutParams(MATCH, 0, 1f))
-        go = pill("", DANGER, Color.BLACK) { ask() }
+        go = pill("", DANGER, Color.BLACK) { ask(groups) }
         root.addView(go, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), dp(8), dp(16), dp(14)) })
         setContentView(root)
         Results.current?.let { show(it, true) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r, true) }
@@ -76,15 +77,16 @@ class GroupsActivity : Activity() {
 
     private fun refresh() {
         val ph = groups.flatMap { it.photos }.filter { it.id in selected }
-        go.text = if (ph.isEmpty()) "Nada marcado" else "Mover ${cuantas(ph)} a la papelera (${ph.sumOf { it.size }.human()})"
+        go.text = if (ph.isEmpty()) "Nada marcado" else if (groups.count { g -> g.photos.any { it.id in selected } } < 2) "Mover ${cuantas(ph)} a la papelera (${ph.sumOf { it.size }.human()})" else "Mover lo marcado en todos: ${cuantas(ph)} (${ph.sumOf { it.size }.human()})"
         go.isEnabled = ph.isNotEmpty(); go.alpha = if (ph.isEmpty()) 0.4f else 1f
         empty.text = "No queda ningún grupo"
         empty.visibility = if (groups.isEmpty() && moved == null) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
     }
 
-    private fun ask() {
-        val hit = groups.filter { g -> g.photos.any { it.id in selected } }
+    /** [scope]: un solo grupo (su botón) o todos (el botón de abajo). */
+    private fun ask(scope: List<Group>) {
+        val hit = scope.filter { g -> g.photos.any { it.id in selected } }
         val unseen = hit.filter { it.photos[0].id !in seen }
         val whole = hit.filter { g -> g.photos.all { it.id in selected } }
         val pairs = hit.flatMap { Grouping.lastOfName(it, selected) }.filter { it.id !in pairsOk }
@@ -92,9 +94,9 @@ class GroupsActivity : Activity() {
             whole.isNotEmpty() -> confirm("No va a quedar ninguna", "En ${whole.size} ${if (whole.size == 1) "grupo marcaste" else "grupos marcaste"} todas las copias, por ejemplo \"${whole[0].best.name}\". ¿Las mando igual a la papelera?", "Sí, todas", true) { move(hit) }
             pairs.isNotEmpty() -> choose("Vas a borrar una foto y también su copia", listOf(
                 Option("✓", "Dejar una de cada par", if (pairs.size == 1) "Se queda ${pairs[0].name}" else "Se quedan ${pairs.size} archivos", true) {
-                    pairs.forEach { selected.remove(it.id) }; refresh(); ask()
+                    pairs.forEach { selected.remove(it.id) }; refresh(); ask(scope)
                 },
-                Option("🗑", "Borrar las dos", "Queda la mejor foto de cada grupo") { pairsOk.addAll(pairs.map { it.id }); ask() }),
+                Option("🗑", "Borrar las dos", "Queda la mejor foto de cada grupo") { pairsOk.addAll(pairs.map { it.id }); ask(scope) }),
                 "Por ejemplo \"${pairs[0].name}\" y otra con el mismo nombre.")
             unseen.isNotEmpty() && unseen.size < hit.size -> choose("Hay grupos sin mirar", listOf(
                 Option("👁", "Solo los que vi", "${hit.size - unseen.size} grupos", true) { move(hit - unseen.toSet()) },
@@ -106,6 +108,8 @@ class GroupsActivity : Activity() {
 
     private fun move(from: List<Group>) {
         val ids = from.flatMap { it.photos }.map { it.id }.filter { it in selected }.toSet()
+        // La tarjeta con el resultado va en el lugar del grupo, para no perder por dónde ibas
+        val place = if (from.size == 1) groups.indexOf(from[0]).coerceAtLeast(0) else 0
         trash.start(from.flatMap { it.photos }.filter { it.id in ids }, TrashFlow.Op.TRASH) { ok ->
             if (ok.isEmpty()) return@start
             // Lo que quedó en un grupo ya revisado no se vuelve a proponer
@@ -121,7 +125,8 @@ class GroupsActivity : Activity() {
             val stay = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.filter { it.id !in ok }
             val a = Undo.trashed(this, gone, cat)
             moved = Moved(gone, stay, a)
-            list.setSelection(0)
+            movedAt = place
+            if (from.size > 1) list.setSelection(0)
             refresh()
             check(moved!!, 400); check(moved!!, 5000)
         }
@@ -220,16 +225,18 @@ class GroupsActivity : Activity() {
     }
 
     private val adapter = object : BaseAdapter() {
-        private val top get() = if (moved == null) 0 else 1
-        override fun getCount() = groups.size + top
-        override fun getItem(i: Int): Any = if (i < top) moved!! else groups[i - top]
-        override fun getItemId(i: Int) = if (i < top) -1L else groups[i - top].photos[0].id
+        /** Posición de la tarjeta de lo movido, o -1. */
+        private val card get() = if (moved == null) -1 else movedAt.coerceAtMost(groups.size)
+        private fun group(i: Int) = groups[if (card in 0 until i) i - 1 else i]
+        override fun getCount() = groups.size + if (moved == null) 0 else 1
+        override fun getItem(i: Int): Any = if (i == card) moved!! else group(i)
+        override fun getItemId(i: Int) = if (i == card) -1L else group(i).photos[0].id
         override fun getViewTypeCount() = 2
-        override fun getItemViewType(i: Int) = if (i < top) 1 else 0
+        override fun getItemViewType(i: Int) = if (i == card) 1 else 0
 
         override fun getView(i: Int, old: View?, parent: ViewGroup): View {
-            if (i < top) return movedRow(moved!!)
-            val g = groups[i - top]
+            if (i == card) return movedRow(moved!!)
+            val g = group(i)
             val row = old as? LinearLayout ?: LinearLayout(this@GroupsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), 0, dp(12))
                 val top = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, dp(16), dp(4)) }
@@ -237,8 +244,18 @@ class GroupsActivity : Activity() {
                 top.addView(label("Conservar todas", 13f, ACCENT, true).apply { setPadding(dp(10), dp(10), 0, dp(10)) })
                 addView(top)
                 addView(HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(LinearLayout(context)) })
+                addView(pill("") {}, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8); rightMargin = dp(16) })
+                addView(View(context).apply { setBackgroundColor(0xFF2C3238.toInt()) }, LinearLayout.LayoutParams(MATCH, dp(1)).apply { topMargin = dp(16); rightMargin = dp(16) })
             }
             seen.add(g.photos[0].id)
+            val mine = g.photos.filter { it.id in selected }
+            (row.getChildAt(2) as TextView).apply {
+                text = if (mine.isEmpty()) "Nada marcado en este grupo" else "🗑 Mover solo ${if (mine.size == 1) (if (g.best.video) "este" else "esta") else (if (g.best.video) "estos" else "estas") + " ${mine.size}"} (${mine.sumOf { it.size }.human()})"
+                background = pressable(if (mine.isEmpty()) 0xFF1B1E22.toInt() else 0xFF3A2224.toInt(), dpf(22f), if (mine.isEmpty()) 0 else DANGER)
+                setTextColor(if (mine.isEmpty()) TEXT2 else 0xFFFFB4AB.toInt())
+                isEnabled = mine.isNotEmpty()
+                setOnClickListener { ask(listOf(g)) }
+            }
             val head = row.getChildAt(0) as LinearLayout
             (head.getChildAt(0) as TextView).text = "${fecha(g.best.date)} · ${cuantas(g.photos)}" + when {
                 cat == Cat.SIMILAR -> ""; g.exact -> " · idénticos".takeIf { g.best.video } ?: " · idénticas"
