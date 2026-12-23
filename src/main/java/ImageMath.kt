@@ -133,6 +133,7 @@ object ImageMath {
 
     /**
      * Nitidez para comparar tomas de la misma escena, sobre una versión de 2048 px.
+     * Se divide por el contraste general: una foto más oscura o más apagada no es menos nítida.
      * El grano también parece detalle: se suaviza un poco y se resta lo que hay en las zonas más lisas.
      */
     fun fineDetail(raw: IntArray, w: Int, h: Int): Float {
@@ -151,7 +152,40 @@ object ImageMath {
         e.sort()
         val noise = e.take(e.size / 10 + 1).average()
         val top = e.takeLast(e.size / 4).average()
-        return max(0.0, top - 1.5 * noise).toFloat() // algo más que el piso: entre dos igual de nítidas, gana la de menos grano
+        return (max(0.0, top - 1.5 * noise) * SCALE / contrast(raw)).toFloat() // algo más que el piso: entre dos igual de nítidas, gana la de menos grano
+    }
+
+    /**
+     * Luz y color, de 0 a 100: exposición ni oscura ni pasada, contraste, colores vivos y sin zonas quemadas o tapadas.
+     * Sirve para comparar tomas de la misma escena; no sabe de gestos, poses ni composición.
+     */
+    fun look(px: IntArray): Float {
+        var s = 0.0; var s2 = 0.0; var a = 0.0; var a2 = 0.0; var b = 0.0; var b2 = 0.0; var clip = 0; var n = 0
+        for (i in px.indices step 3) {
+            val c = px[i]; val r = c shr 16 and 255; val g = c shr 8 and 255; val bl = c and 255
+            val y = (r * 77 + g * 150 + bl * 29) / 256.0
+            val rg = (r - g).toDouble(); val yb = (r + g) / 2.0 - bl
+            s += y; s2 += y * y; a += rg; a2 += rg * rg; b += yb; b2 += yb * yb
+            if (y <= 4 || y >= 251) clip++
+            n++
+        }
+        if (n == 0) return 0f
+        val m = s / n; val sd = sqrt(max(0.0, s2 / n - m * m))
+        val va = max(0.0, a2 / n - a / n * (a / n)); val vb = max(0.0, b2 / n - b / n * (b / n))
+        val color = sqrt(va + vb) + 0.3 * sqrt(a / n * (a / n) + b / n * (b / n))
+        val light = (1 - (abs(m - 118) - 20) / 80).coerceIn(0.0, 1.0)
+        val q = 0.45 * light + 0.3 * min(1.0, sd / 62) + 0.25 * min(1.0, color / 60)
+        return (100 * q * (1 - min(0.5, 2.5 * clip / n))).toFloat()
+    }
+
+    private const val SCALE = 10_000.0
+
+    /** Varianza del brillo; el piso evita dividir por casi nada en una foto lisa. */
+    fun contrast(g: IntArray): Double {
+        var s = 0L; var s2 = 0L
+        for (v in g) { s += v; s2 += (v * v).toLong() }
+        val m = s.toDouble() / g.size
+        return s2.toDouble() / g.size - m * m + 25
     }
 
     /** Detalle fino dentro de un rectángulo (para las caras). */
@@ -162,7 +196,7 @@ object ImageMath {
             val v = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]
             s += (v * v).toDouble(); n++
         }
-        return if (n == 0) 0f else (s / n).toFloat()
+        return if (n == 0) 0f else (s / n * SCALE / contrast(g)).toFloat()
     }
 
     fun hamming(a: Features, b: Features) =

@@ -6,11 +6,11 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Lo medido de cada foto, para no analizarla dos veces, y lo que se pidió no volver a mostrar. */
-class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 4) {
+class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db", null, 5) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE f(id INTEGER PRIMARY KEY, size INTEGER, modified INTEGER, ok INTEGER, hh INTEGER, hv INTEGER, sig BLOB, " +
-            "r INTEGER, g INTEGER, b INTEGER, std REAL, blur REAL, detail REAL, clip REAL, w INTEGER, h INTEGER, sha TEXT, faces INTEGER DEFAULT -1, fdetail REAL DEFAULT 0, fine REAL DEFAULT -1)")
+            "r INTEGER, g INTEGER, b INTEGER, std REAL, blur REAL, detail REAL, clip REAL, w INTEGER, h INTEGER, sha TEXT, faces INTEGER DEFAULT -1, fdetail REAL DEFAULT 0, fine REAL DEFAULT -1, look REAL DEFAULT 0)")
         db.execSQL("CREATE TABLE ignored(id INTEGER, cat TEXT, PRIMARY KEY(id, cat))")
         db.execSQL(RESOLVED); db.execSQL(ACTIONS)
     }
@@ -20,18 +20,21 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
         if (old < 2) db.execSQL("ALTER TABLE f ADD COLUMN fine REAL DEFAULT -1")
         if (old < 3) db.execSQL(RESOLVED)
         if (old < 4) db.execSQL(ACTIONS)
+        // Cambió la medida de nitidez: se rehace, solo para las fotos con parecidas
+        if (old < 5) db.execSQL("ALTER TABLE f ADD COLUMN look REAL DEFAULT 0")
+        if (old < 5) db.execSQL("UPDATE f SET fine=-1, faces=-1")
     }
 
     /** Completa cada foto con lo guardado, si el archivo no cambió desde entonces. */
     fun fill(photos: List<Photo>) {
         val byId = photos.associateBy { it.id }
-        readableDatabase.rawQuery("SELECT id,size,modified,ok,hh,hv,sig,r,g,b,std,blur,detail,clip,w,h,sha,faces,fdetail,fine FROM f", null).use { c ->
+        readableDatabase.rawQuery("SELECT id,size,modified,ok,hh,hv,sig,r,g,b,std,blur,detail,clip,w,h,sha,faces,fdetail,fine,look FROM f", null).use { c ->
             while (c.moveToNext()) {
                 val p = byId[c.getLong(0)] ?: continue
                 if (p.size != c.getLong(1) || p.modified != c.getLong(2)) continue
                 p.feat = Features(c.getInt(3) == 1, c.getLong(4), c.getLong(5), c.getBlob(6) ?: ByteArray(0),
                     c.getInt(7), c.getInt(8), c.getInt(9), c.getFloat(10), c.getFloat(11), c.getFloat(12), c.getFloat(13), c.getInt(14), c.getInt(15))
-                p.sha = c.getString(16); p.faces = c.getInt(17); p.faceDetail = c.getFloat(18); p.fine = c.getFloat(19)
+                p.sha = c.getString(16); p.faces = c.getInt(17); p.faceDetail = c.getFloat(18); p.fine = c.getFloat(19); p.look = c.getFloat(20)
             }
         }
     }
@@ -43,7 +46,7 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
                 put("id", p.id); put("size", p.size); put("modified", p.modified); put("ok", if (f.ok) 1 else 0)
                 put("hh", f.hashH); put("hv", f.hashV); put("sig", f.sig); put("r", f.r); put("g", f.g); put("b", f.b)
                 put("std", f.std); put("blur", f.blur); put("detail", f.detail); put("clip", f.clip); put("w", f.w); put("h", f.h)
-                put("sha", p.sha); put("faces", p.faces); put("fdetail", p.faceDetail); put("fine", p.fine)
+                put("sha", p.sha); put("faces", p.faces); put("fdetail", p.faceDetail); put("fine", p.fine); put("look", p.look)
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
     }

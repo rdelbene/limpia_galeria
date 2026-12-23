@@ -35,7 +35,7 @@ class GroupsActivity : Activity() {
         dark()
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Se conserva la más nítida y de mejor calidad de cada grupo. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
+        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Se conserva la mejor de cada grupo: nítida y con buena luz y color. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
             else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
@@ -280,11 +280,11 @@ class GroupsActivity : Activity() {
                 val c = strip.getChildAt(k) as PhotoCell
                 val sameAsBest = cat == Cat.SIMILAR && p.unit == g.best.unit
                 c.bind(p, p.id in selected, when {
-                    p.id == g.best.id && cat == Cat.SIMILAR -> if (sharp.values.all { it <= (sharp[p.id] ?: 0) }) "La más nítida" else "La mejor"
+                    p.id == g.best.id && cat == Cat.SIMILAR -> "La mejor"
                     p.id == g.best.id -> "Conservar"
                     sameAsBest -> "Misma toma"
                     else -> ""
-                }, p.size.human() + (sharp[p.id]?.let { " · nitidez $it %" } ?: ""), p.id == g.best.id && p.id !in selected)
+                }, p.size.human() + (sharp[p.id]?.let { "\nNitidez $it % · luz y color ${p.look.toInt()}" } ?: ""), p.id == g.best.id && p.id !in selected)
                 c.onMark { toggle(p) }
                 c.setOnClickListener { CompareActivity.open(this@GroupsActivity, cat, g.photos, p, selected) }
             }

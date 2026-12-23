@@ -23,7 +23,7 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
     private val tag = text(11f, true)
     private val name = text(11f, true).apply { maxLines = 3 }
     private val folder = text(10f, false).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.START }
-    private val extra = text(10f, false).apply { maxLines = 1 }
+    private val extra = text(10f, false).apply { maxLines = 2 }
 
     private fun text(size: Float, bold: Boolean) = context.label("", size, Color.WHITE, bold)
 

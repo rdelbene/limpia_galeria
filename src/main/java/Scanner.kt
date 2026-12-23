@@ -56,7 +56,7 @@ object Scanner {
             if (needs(Cat.SIMILAR)) {
             // 3. Nitidez fina y caras, solo en las fotos que tienen alguna parecida
             val inGroups = Results.similar(ctx, all).flatMap { it.photos }
-            step("Eligiendo las más nítidas", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
+            step("Eligiendo las mejores", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
 
             }
 
@@ -138,7 +138,8 @@ object Scanner {
     private fun fine(ctx: Context, p: Photo) {
         try {
             val b = Images.decode(ctx, p, 2048, true)
-            val g = ImageMath.gray(pixels(b)); val bw = b.width; val bh = b.height
+            val px = pixels(b); val g = ImageMath.gray(px); val bw = b.width; val bh = b.height
+            p.look = ImageMath.look(px)
             p.fine = ImageMath.fineDetail(g, bw, bh)
             val k = minOf(1f, 1024f / maxOf(bw, bh))
             val w = (bw * k).toInt() and 1.inv(); val h = (bh * k).toInt()

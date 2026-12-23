@@ -189,7 +189,7 @@ class CompareActivity : Activity() {
         val p = now; val del = p.id in s.selected
         if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
         info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
-            (sharp[p.id]?.let { " · nitidez $it %" } ?: "")
+            (sharp[p.id]?.let { "\nNitidez $it % · luz y color ${p.look.toInt()} de 100" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }
             grouped -> { leftBtn.text = "Dejar solo esta"; rightBtn.text = if (p.favorite) "★ Protegida" else if (del) "Marcada ✕\nTocá para conservar" else "Se conserva\nTocá para marcar" }

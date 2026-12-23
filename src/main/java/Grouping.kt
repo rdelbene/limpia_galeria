@@ -17,15 +17,19 @@ object Grouping {
     }
 
     /** Nitidez comparable entre las fotos de un grupo. */
-    private fun sharp(p: Photo, fine: Boolean) = if (fine) p.fine else p.feat?.detail ?: 0f
+    private fun sharp(p: Photo, fine: Boolean) = if (fine) p.fine else p.feat?.let { it.detail * 10_000 / (it.std * it.std + 25) } ?: 0f
 
-    /** Puntaje para elegir la mejor: manda la nitidez; quemados y resolución desempatan. */
+    /** Por debajo de este porcentaje de la más nítida, una foto no puede ganar por linda que sea la luz. */
+    private const val MIN_SHARP = 70
+
+    /** Puntaje para elegir la mejor: nitidez más luz y color. 20 puntos de luz y color equivalen a pasar de 78 % a 100 % de nitidez. */
     private fun score(p: Photo, fine: Boolean, faces: Boolean): Double {
         val f = p.feat ?: return -99.0
         var s = ln(1.0 + sharp(p, fine))
         // Si en todas se ven las mismas caras, pesa también que estén nítidas ellas y no el fondo
         if (faces) s = 0.5 * s + 0.5 * ln(1.0 + p.faceDetail)
-        return s - 2.0 * f.clip + 0.15 * ln(max(1L, p.pixels).toDouble())
+        s += if (fine) 0.025 * p.look else -2.0 * f.clip
+        return s + 0.15 * ln(max(1L, p.pixels).toDouble())
     }
 
     /** Nitidez de cada foto respecto de la más nítida del grupo, de 0 a 100. */
@@ -66,7 +70,9 @@ object Grouping {
         val faces = counts.size == 1 && counts[0] > 0
         // Una favorita queda protegida igual, pero no desplaza a la más nítida
         // A igual calidad se queda la que no tiene "(1)" en el nombre
-        val best = units.sortedBy { u -> Photo.nameRank(u[0].name) }.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
+        val pct = if (fine) sharpness(all) else emptyMap()
+        val able = units.filter { u -> u.any { (pct[it.id] ?: 100) >= MIN_SHARP } }.ifEmpty { units }
+        val best = able.sortedBy { u -> Photo.nameRank(u[0].name) }.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
         val rest = units.filter { it !== best }
         return Group(best + rest.flatten(), best[0],
             rest.flatten().filter { !it.favorite }.map { it.id }.toSet())

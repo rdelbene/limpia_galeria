@@ -40,6 +40,8 @@ class Photo(
     var faceDetail = 0f
     /** Nitidez medida a mayor resolución, solo en fotos con parecidas (-1 = sin medir). */
     var fine = -1f
+    /** Luz y color, de 0 a 100. */
+    var look = 0f
 
     /** Original + copia de Nivel HDR (_HDRx2.5), o JPG + DNG de la misma toma: son una sola foto. */
     val unit: String by lazy { "$bucketId/" + unitName(name) }
