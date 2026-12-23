@@ -21,7 +21,7 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
     /** Zona de toque más grande que el círculo que se ve. */
     private val markArea = FrameLayout(ctx)
     private val tag = text(11f, true)
-    private val name = text(11f, true).apply { maxLines = 2 }
+    private val name = text(11f, true).apply { maxLines = 3 }
     private val folder = text(10f, false).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.START }
     private val extra = text(10f, false).apply { maxLines = 1 }
 
@@ -63,7 +63,8 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
         tag.text = t
         tag.visibility = if (t.isEmpty()) GONE else VISIBLE
         tag.background = rounded(if (highlight) 0xFF00695C.toInt() else 0xAA000000.toInt(), context.dpf(8f))
-        name.text = p.name; folder.text = p.folder; extra.text = more
+        name.text = p.name; folder.text = p.folder
+        extra.text = (if (Photo.type(p.name).isEmpty()) "⚠ nombre sin terminación · " else "") + more
         contentDescription = "${p.name}, carpeta ${p.folder}" + if (remove) ", marcada" else ""
         markArea.contentDescription = if (remove) "Desmarcar" else "Marcar"
     }

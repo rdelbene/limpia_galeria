@@ -92,7 +92,7 @@ class GroupsActivity : Activity() {
                     pairs.forEach { selected.remove(it.id) }; refresh(); ask()
                 },
                 Option("🗑", "Borrar las dos", "Queda la mejor foto de cada grupo") { pairsOk.addAll(pairs.map { it.id }); ask() }),
-                "Por ejemplo \"${pairs[0].name}\" y la que tiene un número entre paréntesis.")
+                "Por ejemplo \"${pairs[0].name}\" y otra con el mismo nombre.")
             unseen.isNotEmpty() && unseen.size < hit.size -> choose("Hay grupos sin mirar", listOf(
                 Option("👁", "Solo los que vi", "${hit.size - unseen.size} grupos", true) { move(hit - unseen.toSet()) },
                 Option("🗑", "Todos", "Los ${hit.size} grupos marcados") { move(hit) }),

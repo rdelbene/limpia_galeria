@@ -49,17 +49,29 @@ class Photo(
     companion object {
         const val NOT_TRIED = -1
         private val HDR = Regex("_HDRx\\d+([.,]\\d+)?")
-        private val HDR_LOW = Regex("_hdrx\\d+([.,]\\d+)?")
         private val NUMBERED = Regex("[ _]?\\(\\d+\\)$")
+        private val TYPES = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif", "dng", "mp4", "mov", "3gp", "mkv", "webm", "avi", "m4v")
+
+        /** Terminación conocida, o "" si no tiene (en "IMG_HDRx2.5" lo que sigue al punto no lo es). */
+        fun type(name: String) = name.substringAfterLast('.', "").lowercase().takeIf { it in TYPES } ?: ""
+        private fun stem(name: String): String { val t = type(name); return if (t.isEmpty()) name else name.dropLast(t.length + 1) }
+
+        /**
+         * Qué archivos son una misma toma: solo la foto con su copia de Nivel HDR, y el JPG con su RAW.
+         * "foto.jpg", "foto", "foto(1).jpg" y "foto.jpg(1)" son archivos distintos.
+         */
         fun unitName(name: String): String {
-            val b = name.substringBeforeLast('.').lowercase()
-            // "foto" y "foto(1)" son dos archivos distintos: solo la copia de Nivel HDR cuenta como la misma foto
-            return if (HDR.containsMatchIn(name)) b.replace(NUMBERED, "").replace(HDR_LOW, "") else b
+            val t = type(name); val b = stem(name)
+            val clean = if (HDR.containsMatchIn(b)) b.replace(NUMBERED, "").replace(HDR, "") else b
+            return clean.lowercase() + "." + if (t == "dng" || t == "jpeg" && HDR.containsMatchIn(b)) "jpg" else t
         }
-        /** "foto" y "foto(1)" comparten este nombre. */
-        fun baseName(name: String) = name.substringBeforeLast('.').replace(NUMBERED, "").lowercase()
-        /** Nombre de copia, como "foto(1)" o "foto (2)". */
-        fun isNumbered(name: String) = NUMBERED.containsMatchIn(name.substringBeforeLast('.'))
+
+        /** El nombre sin número de copia ni terminación. */
+        fun baseName(name: String) = stem(stem(name).replace(NUMBERED, "")).lowercase()
+        /** Nombre de copia, como "foto(1)", "foto (2).jpg" o "foto.jpg(1)". */
+        fun isNumbered(name: String) = NUMBERED.containsMatchIn(stem(name))
+        /** Entre archivos iguales, cuál nombre conviene dejar: primero el normal, después el que no tiene terminación, último el numerado. */
+        fun nameRank(name: String) = if (isNumbered(name)) 2 else if (type(name).isEmpty()) 1 else 0
 
         fun kindOf(path: String, name: String): Kind {
             val p = path.lowercase()
