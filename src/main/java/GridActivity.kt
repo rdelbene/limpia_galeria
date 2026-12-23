@@ -32,6 +32,7 @@ class GridActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         root.addView(header(cat.title, when (cat) {
             Cat.BLURRY -> "Primero las más borrosas. La app se puede equivocar: tocá una foto para verla y decidir. El círculo la marca."
+            Cat.VIDEOS -> "Primero los más pesados. Tocá un video para verlo y decidir. El círculo lo marca."
             else -> "Primero las más pesadas. Tocá una foto para verla y decidir. El círculo la marca."
         }))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
@@ -46,6 +47,9 @@ class GridActivity : Activity() {
         }
         tools.addView(keep, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
+        root.addView(pill(if (cat == Cat.VIDEOS) "⚡ Repasar de a uno" else "⚡ Repasar de a una", 0xFF123B36.toInt()) {
+            if (photos.isNotEmpty()) QuickActivity.open(this, cat, photos)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(8)) })
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         grid = GridView(this).apply {
@@ -54,9 +58,9 @@ class GridActivity : Activity() {
         }
         root.addView(grid, LinearLayout.LayoutParams(MATCH, 0, 1f))
         go = pill("", DANGER, Color.BLACK) {
-            trash.start(selected.toList(), TrashFlow.Op.TRASH) { ok ->
+            trash.start(photos.filter { it.id in selected }, TrashFlow.Op.TRASH) { ok ->
                 if (ok.isNotEmpty()) {
-                    toast("${fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
+                    toast("${cuantas(photos.filter { it.id in ok })} en la papelera. Se pueden recuperar durante unos 30 días.")
                     remove(ok, true)
                 }
             }
@@ -71,15 +75,14 @@ class GridActivity : Activity() {
     private fun remove(ids: Set<Long>, gone: Boolean) {
         selected.removeAll(ids)
         val r = Results.current ?: return
-        val n = if (gone) r.without(ids)
-        else Results(r.total, r.pending, r.groups, r.lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l })
+        val n = if (gone) r.without(ids) else r.hide(cat, ids)
         Results.current = n
         show(n)
     }
 
     private fun refresh() {
         val s = photos.filter { it.id in selected }
-        go.text = if (s.isEmpty()) "Nada marcado" else "Mover ${fotos(s.size)} a la papelera (${s.sumOf { it.size }.human()})"
+        go.text = if (s.isEmpty()) "Nada marcado" else "Mover ${cuantas(s)} a la papelera (${s.sumOf { it.size }.human()})"
         go.isEnabled = s.isNotEmpty(); go.alpha = if (s.isEmpty()) 0.4f else 1f
         keep.isEnabled = s.isNotEmpty(); keep.alpha = go.alpha
         empty.text = "No queda nada para limpiar acá"
@@ -91,6 +94,7 @@ class GridActivity : Activity() {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         trash.onResult(request, result)
+        if (request == QuickActivity.REQ) { selected.clear(); Results.current?.let { show(it) } }
         if (request == CompareActivity.REQ) {
             // Las que se eligió conservar en el visor ya no se muestran
             if (viewed.isNotEmpty()) { remove(viewed.toSet(), false); viewed.clear() } else refresh()

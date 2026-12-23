@@ -31,6 +31,7 @@ class SettingsActivity : Activity() {
         val days = listOf(7, 30, 90, 180, 365); val dn = days.map { "Más de $it días" }
         choice("Capturas viejas", "", dn, days, p.shotDays) { p.shotDays = it }
         choice("WhatsApp viejas", "", dn, days, p.waDays) { p.waDays = it }
+        choice("Videos pesados", "", listOf("Desde 10 MB", "Desde 50 MB", "Desde 100 MB", "Desde 500 MB"), listOf(10, 50, 100, 500), p.videoMb) { p.videoMb = it }
         val ex = p.excluded
         item("Carpetas", if (ex.isEmpty()) "Se revisan todas" else "Sin revisar: ${ex.size}") { folders() }
         item("Volver a mostrar lo que conservé", "Olvida los \"Conservar\"") {
@@ -70,7 +71,7 @@ class SettingsActivity : Activity() {
     private fun folders() {
         if (!Gallery.allowed(this)) return toast("Primero dale acceso a las fotos")
         Thread {
-            val all = try { Gallery.photos(applicationContext).groupBy { it.path }.entries.sortedByDescending { it.value.size } } catch (e: Exception) { emptyList() }
+            val all = try { (Gallery.photos(applicationContext) + Gallery.videos(applicationContext)).groupBy { it.path }.entries.sortedByDescending { it.value.size } } catch (e: Exception) { emptyList() }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 val ex = p.excluded.toMutableSet()

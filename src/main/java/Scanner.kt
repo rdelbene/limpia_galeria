@@ -41,11 +41,19 @@ object Scanner {
 
             // 2. Copias idénticas: solo se leen enteras las que pesan exactamente lo mismo que otra
             val same = all.filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }.flatten()
-            step("Buscando copias idénticas", same.filter { it.sha == null && it.feat?.ok == true }, store) { it.sha = sha(ctx, it.id) }
+            step("Buscando copias idénticas", same.filter { it.sha == null && it.feat?.ok == true }, store) { it.sha = sha(ctx, it) ?: "" }
 
             // 3. Nitidez fina y caras, solo en las fotos que tienen alguna parecida
             val inGroups = Results.similar(ctx, all).flatMap { it.photos }
             step("Eligiendo las más nítidas", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
+
+            // 4. Videos: un cuadro de los que duran lo mismo que otro, y la lectura completa de los que pesan igual
+            val vids = Results.videos(ctx)
+            step("Comparando videos", Grouping.sameLength(vids).filter { it.frameMissing }, store) { it.feat = frame(ctx, it) }
+            step("Buscando videos idénticos", Results.sameSize(vids).filter { it.sha == null }, store) {
+                if (it.feat == null) it.feat = Features(false, w = Photo.NOT_TRIED)
+                it.sha = sha(ctx, it) ?: ""
+            }
 
             if (!cancel) Prefs(ctx).analyzed = true
         } catch (e: Exception) {
@@ -64,7 +72,9 @@ object Scanner {
                 if (cancel) return
                 pool.invokeAll(chunk.map { p ->
                     Callable { if (!cancel) work(p); done0() }
-                }).forEach { it.get() }
+                }).forEach {
+                    try { it.get() } catch (e: java.util.concurrent.ExecutionException) { if (!cancel) throw e }
+                }
                 store.save(chunk)
             }
         } finally { pool.shutdown() }
@@ -76,25 +86,42 @@ object Scanner {
 
     private fun measure(ctx: Context, p: Photo): Features = try {
         var fw = 0; var fh = 0
-        val b = Images.decode(ctx, p.id, 1024, true) { w, h -> fw = w; fh = h }
+        val b = Images.decode(ctx, p, 1024, true) { w, h -> fw = w; fh = h }
         val f = ImageMath.analyze(pixels(b), b.width, b.height, fw, fh)
         b.recycle(); f
     } catch (e: Exception) { Log.w("LimpiaGaleria", "no se pudo leer ${p.name}: $e"); Features(false) }
     catch (e: OutOfMemoryError) { Features(false) }
 
-    private fun sha(ctx: Context, id: Long): String? = try {
+    /** El cuadro del medio del video. */
+    private fun frame(ctx: Context, p: Photo): Features {
+        val m = android.media.MediaMetadataRetriever()
+        return try {
+            m.setDataSource(ctx, Gallery.uri(p))
+            val b = m.getScaledFrameAtTime(p.duration * 500, android.media.MediaMetadataRetriever.OPTION_CLOSEST, 512, 512)
+                ?.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
+            if (b == null) Features(false) else ImageMath.analyze(pixels(b), b.width, b.height)
+        } catch (e: Exception) { Log.w("LimpiaGaleria", "video ${p.name}: $e"); Features(false) }
+        catch (e: OutOfMemoryError) { Features(false) }
+        finally { try { m.release() } catch (e: Exception) { } }
+    }
+
+    private fun sha(ctx: Context, p: Photo): String? = try {
         val md = MessageDigest.getInstance("SHA-256")
-        ctx.contentResolver.openInputStream(Gallery.uri(id))?.use { s ->
+        ctx.contentResolver.openInputStream(Gallery.uri(p))?.use { s ->
             val buf = ByteArray(1 shl 16)
-            while (true) { val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+            while (true) {
+                // Un video puede pesar varios GB: que Detener no tenga que esperar
+                if (cancel) throw java.util.concurrent.CancellationException()
+                val n = s.read(buf); if (n < 0) break; md.update(buf, 0, n)
+            }
             md.digest().joinToString("") { "%02x".format(it) }
         }
-    } catch (e: Exception) { null }
+    } catch (e: java.util.concurrent.CancellationException) { throw e } catch (e: Exception) { null }
 
     /** Caras: el detector que ya trae Android encuentra las de frente, no sabe si los ojos están cerrados. */
     private fun fine(ctx: Context, p: Photo) {
         try {
-            val b = Images.decode(ctx, p.id, 2048, true)
+            val b = Images.decode(ctx, p, 2048, true)
             val g = ImageMath.gray(pixels(b)); val bw = b.width; val bh = b.height
             p.fine = ImageMath.fineDetail(g, bw, bh)
             val k = minOf(1f, 1024f / maxOf(bw, bh))

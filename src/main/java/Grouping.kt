@@ -80,7 +80,7 @@ object Grouping {
 
     /** Copias idénticas byte a byte, en cualquier carpeta. */
     fun exactGroups(photos: List<Photo>): List<Group> =
-        photos.filter { it.sha != null }.groupBy { it.sha }.values.filter { it.size >= 2 }.map { g ->
+        photos.filter { !it.sha.isNullOrEmpty() }.groupBy { it.sha }.values.filter { it.size >= 2 }.map { g ->
             val s = g.sortedWith(compareBy({ keepOrder(it) }, { it.taken }, { it.id }))
             Group(s, s[0], s.drop(1).filter { !it.favorite }.map { it.id }.toSet(), true)
         }
@@ -110,6 +110,32 @@ object Grouping {
             }
         }
         return groups.values.map { g -> Group(g, g[0], g.drop(1).filter { !it.favorite }.map { it.id }.toSet()) }
+    }
+
+    private const val SAME_LENGTH = 500L
+
+    /** Videos que duran casi lo mismo que otro: los únicos que vale la pena comparar. */
+    fun sameLength(videos: List<Photo>): List<Photo> {
+        val s = videos.filter { it.duration >= 2000 }.sortedBy { it.duration }
+        return s.filterIndexed { i, v ->
+            (i > 0 && v.duration - s[i - 1].duration <= SAME_LENGTH) || (i < s.size - 1 && s[i + 1].duration - v.duration <= SAME_LENGTH)
+        }
+    }
+
+    /** El mismo video en otra calidad (reenviado o comprimido). Es una sospecha: no se preselecciona. */
+    fun videoCopies(videos: List<Photo>, skip: Set<Long>): List<Group> {
+        val groups = ArrayList<ArrayList<Photo>>()
+        val byQuality = sameLength(videos.filter { it.id !in skip }).filter { it.feat?.ok == true && it.feat!!.std >= 6 }
+            .sortedWith(compareByDescending<Photo> { it.pixels }.thenByDescending { it.size })
+        for (v in byQuality) {
+            val home = groups.firstOrNull { g ->
+                val h = g[0]
+                kotlin.math.abs(h.duration - v.duration) <= SAME_LENGTH && ImageMath.sameShape(h.feat!!, v.feat!!) &&
+                    ImageMath.colorDiff(h.feat!!, v.feat!!) <= 20 && ImageMath.correlation(h.feat!!, v.feat!!) >= 0.96f
+            }
+            if (home != null) home.add(v) else groups.add(arrayListOf(v))
+        }
+        return groups.filter { it.size > 1 }.map { g -> Group(g, g[0], g.drop(1).filter { !it.favorite }.map { it.id }.toSet()) }
     }
 
     /** Límite de la medida de borrosidad: 0 solo las muy borrosas, 1 normal, 2 más exigente. */

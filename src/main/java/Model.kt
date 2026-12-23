@@ -27,10 +27,14 @@ class Photo(
     val id: Long, val name: String, val path: String,
     val bucketId: Long, val bucket: String,
     val size: Long, val taken: Long, val modified: Long,
-    val width: Int, val height: Int, val favorite: Boolean, val kind: Kind
+    val width: Int, val height: Int, val favorite: Boolean, val kind: Kind,
+    val video: Boolean = false, /** Duración en ms (videos). */ val duration: Long = 0
 ) {
     var feat: Features? = null
     var sha: String? = null
+    /** De un video solo se mide un cuadro, y solo si hay otro que dura lo mismo. */
+    val frameMissing get() = feat == null || feat!!.w == NOT_TRIED
+    fun length(): String { val s = duration / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
     /** Cantidad de caras (-1 = sin medir) y nitidez dentro de ellas. */
     var faces = -1
     var faceDetail = 0f
@@ -43,6 +47,7 @@ class Photo(
     val pixels get() = width.toLong() * height
 
     companion object {
+        const val NOT_TRIED = -1
         private val HDR = Regex("_HDRx\\d+([.,]\\d+)?")
         fun unitName(name: String) =
             name.substringBeforeLast('.').replace(HDR, "").replace(Regex(" \\(\\d+\\)$"), "").lowercase()

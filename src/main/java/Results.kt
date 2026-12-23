@@ -7,6 +7,7 @@ import java.util.concurrent.Executors
 
 enum class Cat(val key: String, val title: String) {
     SIMILAR("sim", "Parecidas"), COPIES("dup", "Copias"), BLURRY("blur", "Borrosas"),
+    VIDEOS("vid", "Videos pesados"), VIDEO_COPIES("vdup", "Videos repetidos"), QUICK("quick", "Modo rápido"),
     SHOTS("shot", "Capturas viejas"), WHATSAPP("wa", "WhatsApp viejas")
 }
 
@@ -18,6 +19,9 @@ class Results(
     fun without(ids: Set<Long>) = Results(total - ids.size, pending,
         groups.mapValues { (c, gs) -> gs.mapNotNull { g -> shrink(c, g, ids) } },
         lists.mapValues { (_, l) -> l.filter { it.id !in ids } })
+
+    /** Saca de una lista lo que se eligió conservar. */
+    fun hide(cat: Cat, ids: Set<Long>) = Results(total, pending, groups, lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l })
 
     private fun shrink(c: Cat, g: Group, ids: Set<Long>): Group? {
         if (g.photos.none { it.id in ids }) return g
@@ -58,6 +62,13 @@ class Results(
             return Gallery.photos(ctx).filter { it.path !in ex }.also { Store.get(ctx).fill(it) }
         }
 
+        fun videos(ctx: Context): List<Photo> {
+            val ex = Prefs(ctx).excluded
+            return Gallery.videos(ctx).filter { it.path !in ex }.also { Store.get(ctx).fill(it) }
+        }
+
+        fun sameSize(l: List<Photo>) = l.filter { it.size > 0 }.groupBy { it.size }.values.filter { it.size > 1 }.flatten()
+
         fun similar(ctx: Context, all: List<Photo>): List<Group> {
             val p = Prefs(ctx); val ign = Store.get(ctx).ignored(Cat.SIMILAR.key)
             return Grouping.similarGroups(all.filter { it.kind == Kind.NORMAL && it.id !in ign }, p.windowMin * 60_000L, p.similarLevel)
@@ -78,9 +89,17 @@ class Results(
             val blurry = all.filter { it.kind == Kind.NORMAL && !it.favorite && it.path.startsWith("DCIM", true) && it.id !in ignBlur &&
                 it.feat?.let { f -> Grouping.isBlurry(f, p.blurLevel) } == true }.sortedByDescending { it.feat!!.blur }
             val sim = similar(ctx, all)
-            return Results(all.size, all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
-                mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa),
-                mapOf(Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)))
+            val vids = videos(ctx)
+            val ignV = st.ignored(Cat.VIDEOS.key); val ignVd = st.ignored(Cat.VIDEO_COPIES.key); val ignQ = st.ignored(Cat.QUICK.key)
+            val heavy = vids.filter { !it.favorite && it.id !in ignV && it.size >= p.videoMb * 1048576L }.sortedByDescending { it.size }
+            val forVd = vids.filter { it.id !in ignVd }
+            val vExact = Grouping.exactGroups(forVd)
+            val vCopies = Grouping.videoCopies(forVd, vExact.flatMap { it.suggested }.toSet())
+            val vPending = Grouping.sameLength(vids).filter { it.frameMissing }.map { it.id }.toSet() + sameSize(vids).filter { it.sha == null }.map { it.id }
+            val quick = all.filter { !it.favorite && it.id !in ignQ }.sortedByDescending { if (it.taken > 0) it.taken else it.modified * 1000 }
+            return Results(all.size, vPending.size + all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
+                mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa, Cat.VIDEO_COPIES to vExact + vCopies),
+                mapOf(Cat.VIDEOS to heavy, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)))
         }
     }
 }

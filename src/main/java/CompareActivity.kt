@@ -12,12 +12,16 @@ import android.graphics.Paint
 import android.os.Bundle
 import android.util.LruCache
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.MediaController
 import android.widget.TextView
+import android.widget.VideoView
 import java.util.concurrent.Executors
 
 /**
@@ -29,6 +33,10 @@ class CompareActivity : Activity() {
     private lateinit var info: TextView
     private lateinit var leftBtn: TextView
     private lateinit var rightBtn: TextView
+    private lateinit var stage: FrameLayout
+    private lateinit var play: TextView
+    private var player: VideoView? = null
+    private var controls: MediaController? = null
     private val strip = ArrayList<PhotoCell>()
     private var stripScroll: HorizontalScrollView? = null
     private val exec = Executors.newSingleThreadExecutor()
@@ -38,7 +46,7 @@ class CompareActivity : Activity() {
     private var sharp: Map<Long, Int> = emptyMap()
     private var at = 0
     private val flow = TrashFlow(this)
-    private val grouped get() = s.cat == Cat.SIMILAR || s.cat == Cat.COPIES
+    private val grouped get() = s.cat == Cat.SIMILAR || s.cat == Cat.COPIES || s.cat == Cat.VIDEO_COPIES
     private val now get() = photos[at]
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +60,14 @@ class CompareActivity : Activity() {
         info = label("", 13f, TEXT2).apply { setPadding(dp(14), dp(10), dp(14), dp(8)); setTextIsSelectable(true) }
         root.addView(info)
         view = ZoomView(this).apply { onSwipe = { go(at + it) } }
-        root.addView(view, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        stage = FrameLayout(this)
+        stage.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+        play = label("▶", 40f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; background = rounded(0x99000000.toInt(), dpf(42f)); contentDescription = "Reproducir"
+            setOnClickListener { playVideo() }
+        }
+        stage.addView(play, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
+        root.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f))
         if (grouped && photos.size > 1) {
             val l = LinearLayout(this).apply { setPadding(dp(8), dp(8), dp(8), 0) }
             photos.forEachIndexed { i, _ ->
@@ -68,6 +83,7 @@ class CompareActivity : Activity() {
             setPadding(dp(14), dp(10), dp(14), dp(14))
             addView(leftBtn, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
             addView(rightBtn, LinearLayout.LayoutParams(0, MATCH, 1f))
+            if (s.lookOnly) visibility = View.GONE
         })
         setContentView(root)
         show()
@@ -75,15 +91,43 @@ class CompareActivity : Activity() {
 
     private fun go(i: Int) {
         if (i !in photos.indices) return
-        at = i
+        at = i; stopVideo()
         if (!grouped) view.reset()
         show()
     }
 
+    private fun playVideo() {
+        stopVideo()
+        val v = VideoView(this)
+        val swipe = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent) = true
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (kotlin.math.abs(vx) > 600 && kotlin.math.abs(vx) > kotlin.math.abs(vy) * 1.5f) go(at + if (vx < 0) 1 else -1)
+                return true
+            }
+            override fun onSingleTapUp(e: MotionEvent): Boolean { controls?.let { if (it.isShowing) it.hide() else it.show() }; return true }
+        })
+        controls = MediaController(this).also { it.setAnchorView(v); v.setMediaController(it) }
+        v.setOnTouchListener { _, e -> swipe.onTouchEvent(e); true }
+        v.setOnErrorListener { _, _, _ -> toast("No se pudo reproducir"); stopVideo(); show(); true }
+        v.setOnCompletionListener { stopVideo(); show() }
+        stage.addView(v, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        player = v; play.visibility = View.GONE
+        v.setVideoURI(Gallery.uri(now)); v.start()
+    }
+
+    private fun stopVideo() {
+        controls?.hide(); controls = null
+        player?.let { it.stopPlayback(); stage.removeView(it) }
+        player = null
+    }
+
+    override fun onPause() { super.onPause(); if (player != null) { stopVideo(); show() } }
+
     private fun onLeft() {
         val p = now
         when {
-            s.cat == null -> flow.start(listOf(p.id), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { toast("Recuperada"); gone(p) } }
+            s.cat == null -> flow.start(listOf(p), TrashFlow.Op.RESTORE) { ok -> if (ok.isNotEmpty()) { toast("Recuperada"); gone(p) } }
             grouped -> { // dejar solo esta
                 s.selected.addAll(photos.filter { it.id != p.id && !it.favorite && !(s.cat == Cat.SIMILAR && it.unit == p.unit) }.map { it.id })
                 photos.filter { it.id == p.id || (s.cat == Cat.SIMILAR && it.unit == p.unit) }.forEach { s.selected.remove(it.id) }
@@ -100,7 +144,7 @@ class CompareActivity : Activity() {
         val p = now
         if (s.cat == null) {
             AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${p.name} se va a borrar definitivamente. No se puede recuperar.")
-                .setPositiveButton("Borrar") { _, _ -> flow.start(listOf(p.id), TrashFlow.Op.DELETE) { ok -> if (ok.isNotEmpty()) { toast("Borrada"); gone(p) } } }
+                .setPositiveButton("Borrar") { _, _ -> flow.start(listOf(p), TrashFlow.Op.DELETE) { ok -> if (ok.isNotEmpty()) { toast("Borrada"); gone(p) } } }
                 .setNegativeButton("Cancelar", null).show()
             return
         }
@@ -114,6 +158,7 @@ class CompareActivity : Activity() {
     /** La foto ya se resolvió: sale de la lista y se muestra la que sigue. */
     private fun gone(p: Photo) {
         s.done?.add(p.id); s.selected.remove(p.id)
+        stopVideo()
         photos = photos.filter { it.id != p.id }
         if (photos.isEmpty()) { finish(); return }
         at = at.coerceAtMost(photos.size - 1)
@@ -128,7 +173,8 @@ class CompareActivity : Activity() {
 
     private fun show() {
         val p = now; val del = p.id in s.selected
-        info.text = "${at + 1} de ${photos.size} · ${p.name}\n📁 ${p.folder}\n${fecha(p.taken)} · ${p.width}×${p.height} · ${p.size.human()}" +
+        if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
+        info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.taken)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
             (sharp[p.id]?.let { " · nitidez $it %" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }
@@ -150,7 +196,7 @@ class CompareActivity : Activity() {
         exec.execute {
             // Ya se pasó de largo
             if (isDestroyed || (photos.getOrNull(at)?.id != p.id && photos.getOrNull(at + 1)?.id != p.id)) return@execute
-            val b = cache.get(p.id) ?: try { Images.decode(this, p.id, 3000, false) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+            val b = cache.get(p.id) ?: try { Images.big(this, p, 3000) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 if (b != null) cache.put(p.id, b)
@@ -161,11 +207,18 @@ class CompareActivity : Activity() {
 
     override fun onDestroy() { super.onDestroy(); exec.shutdownNow() }
 
-    private class Session(val cat: Cat?, val photos: List<Photo>, val first: Photo, val selected: MutableSet<Long>, val done: MutableSet<Long>?)
+    private class Session(val cat: Cat?, val photos: List<Photo>, val first: Photo, val selected: MutableSet<Long>, val done: MutableSet<Long>?, val lookOnly: Boolean = false)
 
     companion object {
         const val REQ = 72
         private var session: Session? = null
+
+        /** Solo mirar, sin botones (desde el modo rápido). */
+        fun look(act: Activity, p: Photo) {
+            session = Session(Cat.QUICK, listOf(p), p, HashSet(), null, true)
+            act.startActivity(Intent(act, CompareActivity::class.java))
+        }
+
         /**
          * [cat] null = papelera. [selected] es el conjunto de la pantalla que llama: lo que se marca acá queda marcado allá.
          * En [done] quedan las que ya se resolvieron en el visor (conservadas, recuperadas o borradas).

@@ -25,14 +25,15 @@ object Images {
     }
     private val exec = ThreadPoolExecutor(3, 3, 5, TimeUnit.SECONDS, queue)
 
-    fun thumb(v: ImageView, id: Long) {
+    fun thumb(v: ImageView, p: Photo) {
+        val id = p.id
         v.tag = id
         cache.get(id)?.let { v.setImageBitmap(it); return }
         v.setImageDrawable(ColorDrawable(CARD))
         val r = v.context.applicationContext.contentResolver
         exec.execute {
             if (v.tag != id) return@execute
-            val b = try { r.loadThumbnail(Gallery.uri(id), Size(384, 384), null) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
+            val b = try { r.loadThumbnail(Gallery.uri(p), Size(384, 384), null) } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null }
             if (b != null) {
                 cache.put(id, b)
                 ui.post { if (v.tag == id) v.setImageBitmap(b) }
@@ -40,9 +41,13 @@ object Images {
         }
     }
 
+    /** Para mirar: la foto, o un cuadro si es un video. */
+    fun big(ctx: Context, p: Photo, maxSide: Int): Bitmap =
+        if (p.video) ctx.contentResolver.loadThumbnail(Gallery.uri(p), Size(1280, 1280), null) else decode(ctx, p, maxSide, false)
+
     /** Foto derecha (respeta el giro del EXIF) con el lado mayor de hasta [maxSide] px. */
-    fun decode(ctx: Context, id: Long, maxSide: Int, readable: Boolean, onSize: (Int, Int) -> Unit = { _, _ -> }): Bitmap =
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, Gallery.uri(id))) { d, info, _ ->
+    fun decode(ctx: Context, p: Photo, maxSide: Int, readable: Boolean, onSize: (Int, Int) -> Unit = { _, _ -> }): Bitmap =
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, Gallery.uri(p))) { d, info, _ ->
             val w = info.size.width; val h = info.size.height
             onSize(w, h)
             val s = maxSide.toFloat() / maxOf(w, h)

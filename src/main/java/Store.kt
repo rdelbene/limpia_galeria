@@ -53,6 +53,8 @@ class Store private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "fotos.db"
         for (i in ids) db.insertWithOnConflict("ignored", null, ContentValues().apply { put("id", i); put("cat", cat) }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
+    fun unignore(id: Long, cat: String) { writableDatabase.delete("ignored", "id=? AND cat=?", arrayOf(id.toString(), cat)) }
+
     fun clearIgnored(): Int = writableDatabase.delete("ignored", null, null)
 
     private fun tx(body: (SQLiteDatabase) -> Unit) {

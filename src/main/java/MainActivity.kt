@@ -1,6 +1,7 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -97,8 +98,8 @@ class MainActivity : Activity() {
         box.addView(label(when {
             r == null && failed -> "No se pudo leer la galería. Cerrá la app y volvé a abrirla."
             r == null -> "Leyendo la galería…"
-            r.pending > 0 -> "${fotos(r.total)} · ${r.pending} sin analizar"
-            else -> "${fotos(r.total)}, todas analizadas"
+            r.pending > 0 -> "${fotos(r.total)} · ${r.pending} archivos sin analizar"
+            else -> "${fotos(r.total)}, todo analizado"
         }, 14f, TEXT2).apply { setPadding(0, dp(4), 0, dp(14)) })
 
         if (Scanner.running) drawProgress()
@@ -110,12 +111,25 @@ class MainActivity : Activity() {
         if (r != null) {
             val p = Prefs(this)
             card(r, Cat.SIMILAR, "🖼️", "Tomas repetidas de la misma escena")
+            val q = r.lists[Cat.QUICK].orEmpty()
+            entry("⚡", "Modo rápido", "Una foto por vez: deslizás para conservar o borrar", if (q.isEmpty()) "Ya repasaste todas" else "${fotos(q.size)} sin repasar", q.isNotEmpty()) { quick(q) }
+            if (Gallery.videosAllowed(this)) {
+                card(r, Cat.VIDEOS, "🎬", "Videos de ${p.videoMb} MB o más")
+                card(r, Cat.VIDEO_COPIES, "🎞️", "El mismo video guardado más de una vez")
+            } else entry("🎬", "Videos", "Los más pesados y los repetidos", "Tocá para dar acceso a los videos", true) { requestPermissions(Gallery.permissions(), 2) }
             card(r, Cat.COPIES, "📑", "La misma foto guardada más de una vez")
             card(r, Cat.BLURRY, "🌫️", "Movidas o fuera de foco")
             card(r, Cat.SHOTS, "📱", "Capturas de pantalla de más de ${p.shotDays} días")
             card(r, Cat.WHATSAPP, "💬", "Fotos recibidas hace más de ${p.waDays} días")
         }
         entry("🗑️", "Papelera", "Ver y recuperar lo que mandaste a la papelera") { startActivity(Intent(this, TrashActivity::class.java)) }
+    }
+
+    private fun quick(q: List<Photo>) {
+        if (q.isEmpty()) return toast("Ya repasaste todas")
+        AlertDialog.Builder(this).setTitle("¿Por dónde empezamos?").setItems(arrayOf("Las más nuevas", "Las más viejas", "Mezcladas")) { _, i ->
+            QuickActivity.open(this, Cat.QUICK, when (i) { 0 -> q; 1 -> q.reversed(); else -> q.shuffled() })
+        }.show()
     }
 
     /** Lo que obliga a rearmar el aviso; el porcentaje se actualiza aparte. */
@@ -149,7 +163,8 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
-        if (Gallery.allowed(this)) { draw(); reload() }
+        if (code == 2 && !Gallery.videosAllowed(this)) toast("Faltó el acceso a los videos. Se puede dar desde los permisos de Android.")
+        if (Gallery.allowed(this)) { autoTried = false; draw(); reload() }
         else toast("Elegí \"Permitir todas\". Si no aparece, usá el botón de permisos de Android.")
     }
 
@@ -181,6 +196,8 @@ class MainActivity : Activity() {
         val (n, bytes) = r.summary(c)
         val groups = r.groups[c]?.size
         val line = when {
+            n > 0 && r.groups[c]?.firstOrNull()?.best?.video == true -> "Sobran ${videos(n)} en $groups grupos · ${bytes.human()}"
+            c == Cat.VIDEOS && n > 0 -> "${videos(n)} · ${bytes.human()}"
             n == 0 && groups != null && groups > 0 -> "$groups grupos para mirar"
             n == 0 -> "Nada para limpiar"
             groups != null -> "Sobran ${fotos(n)} en $groups grupos · ${bytes.human()}"

@@ -6,6 +6,8 @@ App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca foto
 - **Copias:** archivos idénticos (SHA-256) en cualquier carpeta, y fotos recomprimidas por WhatsApp. Las segundas son una sospecha y no vienen marcadas.
 - **Borrosas:** mide la nitidez por zonas, para no confundir un fondo desenfocado con una foto movida. No vienen marcadas. Solo mira DCIM.
 - **Capturas y WhatsApp viejas:** según la antigüedad elegida en Ajustes. No vienen marcadas.
+- **Videos pesados y repetidos:** ordenados por tamaño; idénticos por SHA-256 (marcados) o el mismo video en otra calidad (misma duración y mismo cuadro del medio, sin marcar).
+- **Modo rápido:** una foto por vez; a la derecha se conserva, a la izquierda se marca. Con toda la galería o dentro de una lista. Se puede deshacer, y nada se mueve hasta confirmarlo.
 - **Papelera:** recuperar o borrar para siempre.
 
 Cada foto muestra nombre y carpeta. Al tocarla se abre en grande con las acciones de ese menú; el círculo la marca.

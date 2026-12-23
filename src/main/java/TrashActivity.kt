@@ -36,11 +36,11 @@ class TrashActivity : Activity() {
             setSelector(android.R.color.transparent)
         }, LinearLayout.LayoutParams(MATCH, 0, 1f))
         val bar = LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), dp(14)) }
-        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { after(it, "recuperadas") } }
+        restore = pill("", ACCENT, Color.BLACK) { flow.start(target(), TrashFlow.Op.RESTORE) { after(it, "recuperado") } }
         delete = pill("", DANGER, Color.BLACK) {
             val t = target()
-            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${fotos(t.size)} se van a borrar definitivamente. No se pueden recuperar.")
-                .setPositiveButton("Borrar") { _, _ -> flow.start(t, TrashFlow.Op.DELETE) { after(it, "borradas") } }
+            AlertDialog.Builder(this).setTitle("Borrar para siempre").setMessage("${cuantas(t)} se van a borrar definitivamente. No se pueden recuperar.")
+                .setPositiveButton("Borrar") { _, _ -> flow.start(t, TrashFlow.Op.DELETE) { after(it, "borrado") } }
                 .setNegativeButton("Cancelar", null).show()
         }
         bar.addView(restore, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
@@ -50,11 +50,11 @@ class TrashActivity : Activity() {
         load()
     }
 
-    private fun target() = if (selected.isEmpty()) items.map { it.first.id } else items.map { it.first.id }.filter { it in selected }
+    private fun target() = items.map { it.first }.filter { selected.isEmpty() || it.id in selected }
 
     private fun after(ok: Set<Long>, what: String) {
         if (ok.isEmpty()) return
-        toast("${fotos(ok.size)} $what"); load()
+        toast("${cuantas(items.map { it.first }.filter { it.id in ok })}: $what"); load()
     }
 
     private fun load() {
@@ -65,8 +65,8 @@ class TrashActivity : Activity() {
     }
 
     private fun refresh() {
-        val t = target().toSet(); val bytes = items.filter { it.first.id in t }.sumOf { it.first.size }
-        val which = if (selected.isEmpty()) "todas" else "${selected.size}"
+        val bytes = target().sumOf { it.size }
+        val which = if (selected.isEmpty()) "todo" else "${selected.size}"
         restore.text = "Recuperar $which"
         delete.text = "Borrar $which (${bytes.human()})"
         for (b in listOf(restore, delete)) { b.isEnabled = items.isNotEmpty(); b.alpha = if (items.isEmpty()) 0.4f else 1f }

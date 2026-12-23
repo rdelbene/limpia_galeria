@@ -58,6 +58,13 @@ fun fecha(ms: Long): String =
     if (ms <= 0) "sin fecha" else java.text.SimpleDateFormat("d MMM yyyy, HH:mm", java.util.Locale("es", "AR")).format(java.util.Date(ms))
 
 fun fotos(n: Int) = if (n == 1) "1 foto" else "$n fotos"
+fun videos(n: Int) = if (n == 1) "1 video" else "$n videos"
+
+/** "3 fotos", "2 videos" o "5 archivos" si hay de los dos. */
+fun cuantas(l: Collection<Photo>): String {
+    val v = l.count { it.video }
+    return when (v) { 0 -> fotos(l.size); l.size -> videos(v); else -> "${l.size} archivos" }
+}
 
 /** Encabezado con título y, abajo, una línea de explicación. */
 fun Context.header(title: String, sub: String): android.widget.LinearLayout = android.widget.LinearLayout(this).apply {

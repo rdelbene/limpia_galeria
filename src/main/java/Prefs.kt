@@ -13,6 +13,7 @@ class Prefs(ctx: Context) {
     var blurLevel get() = int("blur", 1); set(v) = put("blur", v)
     var shotDays get() = int("shotDays", 30); set(v) = put("shotDays", v)
     var waDays get() = int("waDays", 90); set(v) = put("waDays", v)
+    var videoMb get() = int("videoMb", 50); set(v) = put("videoMb", v)
     var excluded: Set<String>
         get() = p.getStringSet("excluded", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("excluded", v).apply() }

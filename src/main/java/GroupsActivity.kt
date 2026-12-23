@@ -31,6 +31,7 @@ class GroupsActivity : Activity() {
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Se conserva la más nítida y de mejor calidad de cada grupo. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
+            else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         tools.addView(pill("Marcar sugeridas") { groups.forEach { suggest(it) }; refresh() }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
@@ -56,7 +57,7 @@ class GroupsActivity : Activity() {
 
     private fun refresh() {
         val ph = groups.flatMap { it.photos }.filter { it.id in selected }
-        go.text = if (ph.isEmpty()) "Nada marcado" else "Mover ${fotos(ph.size)} a la papelera (${ph.sumOf { it.size }.human()})"
+        go.text = if (ph.isEmpty()) "Nada marcado" else "Mover ${cuantas(ph)} a la papelera (${ph.sumOf { it.size }.human()})"
         go.isEnabled = ph.isNotEmpty(); go.alpha = if (ph.isEmpty()) 0.4f else 1f
         empty.text = "No queda ningún grupo"
         empty.visibility = if (groups.isEmpty()) View.VISIBLE else View.GONE
@@ -83,13 +84,13 @@ class GroupsActivity : Activity() {
     }
 
     private fun move(from: List<Group>) {
-        val ids = from.flatMap { it.photos }.map { it.id }.filter { it in selected }
-        trash.start(ids, TrashFlow.Op.TRASH) { ok ->
+        val ids = from.flatMap { it.photos }.map { it.id }.filter { it in selected }.toSet()
+        trash.start(from.flatMap { it.photos }.filter { it.id in ids }, TrashFlow.Op.TRASH) { ok ->
             if (ok.isEmpty()) return@start
             // Lo que quedó en un grupo ya revisado no se vuelve a proponer
             val kept = from.filter { g -> g.photos.any { it.id in ok } }.flatMap { it.photos }.map { it.id }.filter { it !in ok && it !in selected }
             drop(kept, ok)
-            toast("${fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
+            toast("${if (cat == Cat.VIDEO_COPIES) videos(ok.size) else fotos(ok.size)} en la papelera. Se pueden recuperar durante unos 30 días.")
         }
     }
 
@@ -133,8 +134,9 @@ class GroupsActivity : Activity() {
             }
             seen.add(g.photos[0].id)
             val top = row.getChildAt(0) as LinearLayout
-            (top.getChildAt(0) as TextView).text = "${fecha(g.best.taken)} · ${g.photos.size} fotos" + when {
-                cat == Cat.SIMILAR -> ""; g.exact -> " · idénticas"; else -> " · parece reenviada"
+            (top.getChildAt(0) as TextView).text = "${fecha(g.best.taken)} · ${cuantas(g.photos)}" + when {
+                cat == Cat.SIMILAR -> ""; g.exact -> " · idénticos".takeIf { g.best.video } ?: " · idénticas"
+                g.best.video -> " · parece el mismo en otra calidad"; else -> " · parece reenviada"
             }
             top.getChildAt(1).setOnClickListener { drop(g.photos.map { it.id }, emptySet()); toast("Listo, no te lo vuelvo a mostrar") }
             val scroll = row.getChildAt(1) as HorizontalScrollView
