@@ -73,3 +73,54 @@ fun Context.header(title: String, sub: String): android.widget.LinearLayout = an
     addView(label(title, 24f, Color.WHITE, true))
     addView(label(sub, 13f, TEXT2).apply { setPadding(0, dp(4), 0, 0) })
 }
+
+/** Una opción de [Activity.choose]: ícono, título y explicación. */
+class Option(val icon: String, val title: String, val sub: String, val main: Boolean = false, val run: () -> Unit)
+
+/** Panel que sube desde abajo, con una tarjeta por opción. */
+fun android.app.Activity.choose(title: String, options: List<Option>) {
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val box = android.widget.LinearLayout(this).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        setPadding(dp(16), dp(10), dp(16), dp(16))
+        val r = dpf(26f)
+        background = GradientDrawable().apply { setColor(0xFF181B1F.toInt()); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+    }
+    box.addView(android.view.View(this).apply { background = rounded(0xFF4A5157.toInt(), dpf(2f)) },
+        android.widget.LinearLayout.LayoutParams(dp(40), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(14) })
+    box.addView(label(title, 20f, Color.WHITE, true).apply { setPadding(dp(4), 0, dp(4), dp(14)) })
+    for (o in options) {
+        val row = android.widget.LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = pressable(if (o.main) 0xFF123B36.toInt() else 0xFF262B31.toInt(), dpf(18f), if (o.main) ACCENT else 0xFF3A4148.toInt())
+            setOnClickListener { d.dismiss(); o.run() }
+        }
+        row.addView(label(o.icon, 20f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER; background = rounded(if (o.main) 0xFF00695C.toInt() else 0xFF3A4148.toInt(), dpf(22f))
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(14) })
+        row.addView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            addView(label(o.title, 16f, Color.WHITE, true))
+            if (o.sub.isNotEmpty()) addView(label(o.sub, 13f, TEXT2).apply { setPadding(0, dp(2), 0, 0) })
+        }, android.widget.LinearLayout.LayoutParams(0, WRAP, 1f))
+        row.addView(label("›", 26f, if (o.main) ACCENT else TEXT2).apply { setPadding(dp(10), 0, 0, dp(3)) })
+        box.addView(row, android.widget.LinearLayout.LayoutParams(MATCH, WRAP).apply { bottomMargin = dp(10) })
+    }
+    box.addView(pill("Cancelar", 0, TEXT2) { d.dismiss() }, android.widget.LinearLayout.LayoutParams(MATCH, WRAP))
+    d.setContentView(android.widget.ScrollView(this).apply { addView(box) })
+    d.window?.apply {
+        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        setLayout(MATCH, WRAP); setGravity(Gravity.BOTTOM)
+        setWindowAnimations(android.R.style.Animation_InputMethod)
+        navigationBarColor = 0xFF181B1F.toInt()
+    }
+    d.show()
+}
+
+/** Fondo redondeado que se ilumina al tocarlo. */
+fun pressable(color: Int, radius: Float, border: Int = 0): android.graphics.drawable.RippleDrawable =
+    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x44FFFFFF),
+        rounded(color, radius, if (border != 0) 2 else 0, border), rounded(Color.WHITE, radius))

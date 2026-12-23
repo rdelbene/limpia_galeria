@@ -1,7 +1,6 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -137,9 +136,11 @@ class MainActivity : Activity() {
 
     private fun quick(q: List<Photo>) {
         if (q.isEmpty()) return toast("Ya repasaste todas")
-        AlertDialog.Builder(this).setTitle("¿Por dónde empezamos?").setItems(arrayOf("Las más nuevas", "Las más viejas", "Mezcladas")) { _, i ->
-            QuickActivity.open(this, Cat.QUICK, when (i) { 0 -> q; 1 -> q.reversed(); else -> q.shuffled() })
-        }.show()
+        fun start(l: List<Photo>) = QuickActivity.open(this, Cat.QUICK, l)
+        choose("¿Por dónde empezamos?", listOf(
+            Option("🆕", "Las más nuevas", "De hoy hacia atrás", true) { start(q) },
+            Option("🕰️", "Las más viejas", "Desde la primera foto que tenés") { start(q.reversed()) },
+            Option("🔀", "Mezcladas", "En cualquier orden") { start(q.shuffled()) }))
     }
 
     /** Lo que obliga a rearmar el aviso; el porcentaje se actualiza aparte. */
@@ -221,7 +222,7 @@ class MainActivity : Activity() {
     private fun entry(icon: String, title: String, sub: String, line: String? = null, strong: Boolean = false, again: Cat? = null, onClick: () -> Unit) {
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14)); background = rounded(CARD, dpf(16f))
+            setPadding(dp(16), dp(14), dp(16), dp(14)); background = pressable(CARD, dpf(16f))
             setOnClickListener { onClick() }
         }
         row.addView(label(icon, 28f).apply { setPadding(0, 0, dp(14), 0); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
