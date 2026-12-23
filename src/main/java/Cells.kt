@@ -31,8 +31,8 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
         addView(image, LayoutParams(MATCH, MATCH))
         addView(shade, LayoutParams(MATCH, MATCH))
         val d = ctx.dp(if (compact) 16 else 30)
-        markArea.addView(mark, LayoutParams(d, d, Gravity.TOP or Gravity.END).apply { val g = ctx.dp(if (compact) 3 else 6); setMargins(0, g, g, 0) })
-        val a = if (compact) d + ctx.dp(6) else ctx.dp(52)
+        markArea.addView(mark, LayoutParams(d, d, Gravity.TOP or Gravity.END).apply { val g = ctx.dp(if (compact) 8 else 6); setMargins(0, g, g, 0) })
+        val a = if (compact) d + ctx.dp(12) else ctx.dp(52)
         addView(markArea, LayoutParams(a, a, Gravity.TOP or Gravity.END))
         if (!compact) {
             tag.setPadding(ctx.dp(6), ctx.dp(2), ctx.dp(6), ctx.dp(2))
@@ -55,6 +55,14 @@ class PhotoCell(ctx: Context, private val compact: Boolean = false) : FrameLayou
         shade.background = GradientDrawable().apply {
             setColor(if (remove) 0x55000000 else 0)
             if (remove) setStroke(context.dp(3), color) else if (highlight) setStroke(context.dp(3), if (compact) Color.WHITE else ACCENT)
+        }
+        if (compact) {
+            // La actual: más grande, sin atenuar y con marco blanco por fuera. Si además está marcada, el rojo va por dentro.
+            scaleX = if (highlight) 1f else 0.84f; scaleY = scaleX
+            alpha = if (highlight) 1f else 0.6f
+            val red = GradientDrawable().apply { setColor(if (remove) 0x40D32F2F else 0); if (remove) setStroke(context.dp(3), 0xFFE53935.toInt()) }
+            val white = GradientDrawable().apply { if (highlight) setStroke(context.dp(4), Color.WHITE) }
+            shade.background = android.graphics.drawable.LayerDrawable(arrayOf(red, white)).apply { if (highlight) setLayerInset(0, context.dp(4), context.dp(4), context.dp(4), context.dp(4)) }
         }
         mark.text = if (p.favorite && danger) "★" else if (remove) (if (danger) "✕" else "✓") else ""
         mark.background = rounded(if (remove) (if (danger) 0xFFD32F2F.toInt() else 0xFF00695C.toInt()) else 0x66000000, context.dpf(15f), context.dp(if (compact) 1 else 2), Color.WHITE)

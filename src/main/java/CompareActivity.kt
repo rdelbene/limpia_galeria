@@ -34,6 +34,8 @@ class CompareActivity : Activity() {
     private lateinit var rightBtn: TextView
     private lateinit var stage: FrameLayout
     private lateinit var play: TextView
+    /** Sobre la foto grande: si se conserva o se borra. */
+    private lateinit var badge: TextView
     private var player: VideoView? = null
     private var controls: MediaController? = null
     private val strip = ArrayList<PhotoCell>()
@@ -66,6 +68,8 @@ class CompareActivity : Activity() {
             setOnClickListener { playVideo() }
         }
         stage.addView(play, FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER))
+        badge = label("", 15f, Color.WHITE, true).apply { setPadding(dp(14), dp(7), dp(14), dp(7)); elevation = dpf(4f) }
+        stage.addView(badge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(12) })
         root.addView(stage, LinearLayout.LayoutParams(MATCH, 0, 1f))
         if (grouped && photos.size > 1) {
             val l = LinearLayout(this).apply { setPadding(dp(8), dp(8), dp(8), 0) }
@@ -191,6 +195,11 @@ class CompareActivity : Activity() {
             grouped -> { leftBtn.text = "Dejar solo esta"; rightBtn.text = if (p.favorite) "★ Protegida" else if (del) "Marcada ✕\nTocá para conservar" else "Se conserva\nTocá para marcar" }
             else -> { leftBtn.text = "Conservar"; rightBtn.text = if (del) "Marcada ✕\nTocá para desmarcar" else "Marcar para borrar" }
         }
+        val decided = s.cat != null && !s.lookOnly && (del || grouped)
+        badge.visibility = if (decided) View.VISIBLE else View.GONE
+        badge.text = if (del) "✕ MARCADA PARA BORRAR" else "✓ SE CONSERVA"
+        badge.background = rounded(if (del) 0xFFD32F2F.toInt() else 0xFF00695C.toInt(), dpf(18f))
+        stage.foreground = if (decided && del) android.graphics.drawable.GradientDrawable().apply { setStroke(dp(4), 0xFFE53935.toInt()) } else null
         leftBtn.background = rounded(0xFF00695C.toInt(), dpf(22f))
         rightBtn.background = rounded(if (del || s.cat == null) 0xFFB71C1C.toInt() else 0xFF2C3238.toInt(), dpf(22f))
         photos.forEachIndexed { i, q -> strip.getOrNull(i)?.bind(q, q.id in s.selected, "", highlight = i == at) }
