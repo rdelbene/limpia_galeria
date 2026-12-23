@@ -18,8 +18,9 @@ class SettingsActivity : Activity() {
         p = Prefs(this)
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(24)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(BG); addView(box) })
-        draw()
     }
+
+    override fun onResume() { super.onResume(); draw() }
 
     private fun draw() {
         box.removeAllViews()
@@ -39,7 +40,8 @@ class SettingsActivity : Activity() {
                 Store.get(this).clearIgnored(); Results.current = null; toast("Listo")
             }
         }
-        item("Buscar actualización", "Versión instalada: ${Updater.versionName(this)}. También se busca sola una vez por día.") {
+        item("Reabrir la app al actualizar", if (Updater.canReopen(this)) "Activado" else "Desactivado. Tocá para activarlo.") { Updater.askReopen(this) }
+        item("Buscar actualización", "Versión instalada: ${Updater.versionName(this)}. También se busca sola al abrir la app.") {
             toast("Buscando…")
             Updater.check(this, true) { r, e ->
                 if (isDestroyed) return@check

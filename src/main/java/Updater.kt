@@ -1,15 +1,8 @@
 package com.rdelbene.limpiagaleria
 
 import android.app.Activity
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
 import android.app.job.JobScheduler
-import android.app.job.JobService
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
@@ -33,7 +26,6 @@ object Updater {
     private const val API = "https://api.github.com/repos/rdelbene/limpia_galeria/releases/latest"
     private const val DOWNLOADS = "https://github.com/rdelbene/limpia_galeria/releases/download/"
     const val ACTION = "com.rdelbene.limpiagaleria.INSTALL"
-    private const val CHANNEL = "update"
     private const val TAG = "LimpiaGaleria"
 
     class Release(val build: Long, val notes: String, val url: String, val size: Long, val sha256: String?)
@@ -93,10 +85,26 @@ object Updater {
         }.start()
     }
 
+    fun canReopen(ctx: Context) = Settings.canDrawOverlays(ctx)
+
+    fun askReopen(act: Activity) {
+        act.toast("Activá Limpia Galería en la lista")
+        try { act.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + act.packageName))) }
+        catch (e: Exception) { act.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) }
+    }
+
     /** Baja, revisa e instala. Android pide la confirmación final. */
     fun install(act: Activity) {
         val r = available ?: return
         if (busy) return
+        val prefs = Prefs(act)
+        if (!canReopen(act) && !prefs.reopenAsked) {
+            act.choose("¿Reabrir la app al terminar?", listOf(
+                Option("↻", "Sí, que se abra sola", "Android pide el permiso \"Mostrar sobre otras apps\". Se usa solo para esto. Activalo, volvé y tocá Actualizar.", true) { prefs.reopenAsked = true; askReopen(act) },
+                Option("✓", "No, la abro yo", "Se actualiza igual y queda cerrada") { prefs.reopenAsked = true; install(act) }),
+                "Android cierra la app para actualizarla. Se pregunta una sola vez.")
+            return
+        }
         if (Scanner.running) return act.toast("Esperá a que termine el análisis, o detenelo")
         if (!act.packageManager.canRequestPackageInstalls()) {
             act.toast("Activá \"Permitir de esta fuente\", volvé y tocá Actualizar otra vez")
@@ -151,6 +159,7 @@ object Updater {
             // Android completa este aviso con el resultado, por eso tiene que ser modificable
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val i = Intent(app, InstallReceiver::class.java).setAction(ACTION)
+            Prefs(app).updateAsked = System.currentTimeMillis()
             s.commit(PendingIntent.getBroadcast(app, id, i, flags).intentSender)
         }
     }
@@ -158,22 +167,8 @@ object Updater {
     /** Se volvió a la app sin confirmar: que se pueda tocar Actualizar de nuevo. */
     fun resumed() { if (!busy) status = null }
 
-    fun notify(ctx: Context, r: Release) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Versiones nuevas", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(ctx, 2, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        nm.notify(2, Notification.Builder(ctx, CHANNEL).setSmallIcon(R.drawable.ic_note)
-            .setContentTitle("Hay una versión nueva de Limpia Galería").setContentText("Tocá para actualizar a la 1.0.${r.build}")
-            .setContentIntent(open).setAutoCancel(true).build())
-    }
-
-    /** Una revisión por día, con conexión, aunque la app esté cerrada. */
-    fun schedule(ctx: Context) {
-        val js = ctx.getSystemService(JobScheduler::class.java)
-        if (js.getPendingJob(1) != null) return
-        js.schedule(JobInfo.Builder(1, ComponentName(ctx, UpdateJob::class.java))
-            .setPeriodic(24 * 3600_000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).build())
-    }
+    /** Hasta la build 9 había una revisión diaria que avisaba con una notificación. */
+    fun removeOldJob(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).cancel(1)
 }
 
 /** Recibe de Android el pedido de confirmación y el resultado de la instalación. */
@@ -197,17 +192,15 @@ class InstallReceiver : android.content.BroadcastReceiver() {
     }
 }
 
-class UpdateJob : JobService() {
-    override fun onStartJob(params: JobParameters): Boolean {
-        Thread {
-            try {
-                val r = Updater.fetch(applicationContext); val p = Prefs(this)
-                // Un solo aviso por versión
-                if (r != null && p.updateNotified < r.build) { Updater.notify(applicationContext, r); p.updateNotified = r.build }
-            } catch (e: Exception) { Log.w("LimpiaGaleria", "revisión diaria: $e") }
-            jobFinished(params, false)
-        }.start()
-        return true
+/** Corre en la versión nueva, apenas termina de instalarse: reabre la app si se le dio ese permiso. */
+class UpdatedReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val p = Prefs(ctx); val recent = System.currentTimeMillis() - p.updateAsked in 0..10 * 60_000L
+        p.updateAsked = 0
+        // Instalada a mano desde el archivo, Android ya ofrece el botón Abrir
+        if (recent && Updater.canReopen(ctx)) try {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra("updated", true))
+        } catch (e: Exception) { Log.w("LimpiaGaleria", "reabrir: $e") }
     }
-    override fun onStopJob(params: JobParameters) = false
 }

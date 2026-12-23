@@ -24,4 +24,4 @@ Las favoritas están protegidas. El análisis corre en segundo plano; después d
 Cada push compila el APK con GitHub Actions y lo publica como release `build-N`, con firma fija: se instala encima de la anterior.
 
 ## Actualizaciones
-`Updater.kt` compara el número de la última release `build-N` con el instalado, al abrir la app y una vez por día. Si hay una más nueva avisa, la baja, revisa tamaño, SHA-256, paquete y versión, y se la pasa al instalador de Android, que pide confirmación y exige la misma firma. El texto que se ve en el aviso es el mensaje del último commit. Las compilaciones fallidas se publican como pre-release, para que la app no las tome.
+`Updater.kt` compara el número de la última release `build-N` con el instalado, al abrir la app. No usa notificaciones: el aviso es un cartel en el inicio. Si hay una más nueva avisa, la baja, revisa tamaño, SHA-256, paquete y versión, y se la pasa al instalador de Android, que pide confirmación y exige la misma firma. El texto que se ve en el aviso es el mensaje del último commit. Las compilaciones fallidas se publican como pre-release, para que la app no las tome.

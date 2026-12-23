@@ -17,7 +17,10 @@ class Prefs(ctx: Context) {
     var excluded: Set<String>
         get() = p.getStringSet("excluded", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("excluded", v).apply() }
-    var updateNotified get() = p.getLong("updNote", 0); set(v) = p.edit().putLong("updNote", v).apply()
+    /** Cuándo se pidió la última actualización desde la app. Se guarda en el momento, porque Android la cierra enseguida. */
+    @get:android.annotation.SuppressLint("ApplySharedPref")
+    var updateAsked get() = p.getLong("updAsked", 0); set(v) { p.edit().putLong("updAsked", v).commit() }
+    var reopenAsked get() = p.getBoolean("reopenAsked", false); set(v) { p.edit().putBoolean("reopenAsked", v).apply() }
     /** Ya se hizo un análisis completo: los siguientes arrancan solos y miran solo lo nuevo. */
     var analyzed get() = p.getBoolean("analyzed", false); set(v) { p.edit().putBoolean("analyzed", v).apply() }
 }

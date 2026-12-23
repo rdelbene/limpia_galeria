@@ -46,10 +46,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (intent.getBooleanExtra("updated", false)) { intent.removeExtra("updated"); toast("Actualizada a la ${Updater.versionName(this)}") }
         Updater.resumed()
         draw()
         if (Gallery.allowed(this)) reload()
-        Updater.schedule(this)
+        Updater.removeOldJob(this)
         Updater.check(this, false) { r, _ -> if (r != null && !isDestroyed) draw() }
         ui.post(tick)
     }
