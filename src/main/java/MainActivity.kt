@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     private var loading = false
     private var failed = false
     private var drawnRunning = false
+    private var drawnUpdate = ""
+    private var updateText: TextView? = null
     private lateinit var barTitle: TextView
     private lateinit var barCount: TextView
     private lateinit var bar: ProgressBar
@@ -40,8 +42,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.resumed()
         draw()
         if (Gallery.allowed(this)) reload()
+        Updater.schedule(this)
+        Updater.check(this, false) { r, _ -> if (r != null && !isDestroyed) draw() }
         ui.post(tick)
     }
 
@@ -51,7 +56,9 @@ class MainActivity : Activity() {
         override fun run() {
             if (seen >= 0 && seen != Scanner.finished) reload()
             seen = Scanner.finished
-            if (Scanner.running != drawnRunning) draw() else if (Scanner.running) progress()
+            if (updateKey() != drawnUpdate) draw()
+            else if (Scanner.running != drawnRunning) draw() else if (Scanner.running) progress()
+            updateText?.text = Updater.status ?: ""
             ui.postDelayed(this, 600)
         }
     }
@@ -78,11 +85,12 @@ class MainActivity : Activity() {
 
     private fun draw() {
         box.removeAllViews()
-        drawnRunning = Scanner.running
+        drawnRunning = Scanner.running; drawnUpdate = updateKey()
         val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         head.addView(label("Limpia Galería", 28f, Color.WHITE, true), LinearLayout.LayoutParams(0, WRAP, 1f))
         head.addView(pill("Ajustes") { startActivity(Intent(this, SettingsActivity::class.java)) })
         box.addView(head)
+        drawUpdate()
         if (!Gallery.allowed(this)) return drawPermission()
 
         val r = Results.current
@@ -96,7 +104,7 @@ class MainActivity : Activity() {
         if (Scanner.running) drawProgress()
         else if (r == null || r.pending > 0) {
             box.addView(pill(if (Prefs(this).analyzed) "Analizar fotos nuevas" else "Analizar la galería", ACCENT, Color.BLACK) { scan() }, row(dp(6)))
-            if (!Prefs(this).analyzed) box.addView(label("La primera vez tarda. Podés salir de la app: sigue en segundo plano y no usa internet.", 13f, TEXT2), row(dp(12)))
+            if (!Prefs(this).analyzed) box.addView(label("La primera vez tarda. Podés salir de la app: sigue en segundo plano.", 13f, TEXT2), row(dp(12)))
         }
         Scanner.error?.let { box.addView(label("El último análisis falló: $it", 13f, DANGER), row(dp(12))) }
         if (r != null) {
@@ -110,8 +118,29 @@ class MainActivity : Activity() {
         entry("🗑️", "Papelera", "Ver y recuperar lo que mandaste a la papelera") { startActivity(Intent(this, TrashActivity::class.java)) }
     }
 
+    /** Lo que obliga a rearmar el aviso; el porcentaje se actualiza aparte. */
+    private fun updateKey() = "${Updater.available?.build}/${Updater.status != null}/${Updater.error}"
+
+    private fun drawUpdate() {
+        updateText = null
+        val r = Updater.available ?: return
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14)); background = rounded(0xFF123B36.toInt(), dpf(16f), dp(1), ACCENT)
+        }
+        c.addView(label("Hay una versión nueva: 1.0.${r.build}", 17f, Color.WHITE, true))
+        if (r.notes.isNotEmpty()) c.addView(label(r.notes.take(400), 13f, TEXT2).apply { setPadding(0, dp(4), 0, 0) })
+        Updater.error?.let { c.addView(label(it, 13f, DANGER).apply { setPadding(0, dp(6), 0, 0) }) }
+        if (Updater.status != null) {
+            updateText = label(Updater.status ?: "", 14f, ACCENT, true).apply { setPadding(0, dp(10), 0, 0) }
+            c.addView(updateText)
+        } else c.addView(pill("Actualizar (${r.size.human()})", ACCENT, Color.BLACK) { Updater.install(this); draw() },
+            LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) })
+        box.addView(c, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12); bottomMargin = dp(4) })
+    }
+
     private fun drawPermission() {
-        box.addView(label("Para comparar las fotos necesito acceso a todas, no solo a algunas. La app no tiene permiso de internet: nada sale del celular.", 15f, TEXT2)
+        box.addView(label("Para comparar las fotos necesito acceso a todas, no solo a algunas. Se analizan en el celular y no se mandan a ningún lado.", 15f, TEXT2)
             .apply { setPadding(0, dp(14), 0, dp(14)) })
         box.addView(pill("Dar acceso a las fotos", ACCENT, Color.BLACK) { requestPermissions(Gallery.permissions(), 1) }, row(dp(8)))
         box.addView(pill("Abrir los permisos de Android") {

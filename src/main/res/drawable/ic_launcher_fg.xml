@@ -1,12 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tres fotos apiladas y una tilde: queda la mejor -->
+<!-- Una escoba barre las fotos que sobran -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#4DB6AC" android:pathData="M42,28h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#80CBC4" android:pathData="M36,34h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M30,40h34a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-34a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
-    <path android:fillColor="#FFB74D" android:pathData="M36,46a4,4 0,1 1,0 8a4,4 0,1 1,0 -8z" />
-    <path android:fillColor="#26A69A" android:pathData="M29,71l11,-13l7,8l6,-7l12,12z" />
-    <path android:fillColor="#FFC107" android:pathData="M70,60a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" />
-    <path android:fillColor="#263238" android:pathData="M68.5,76.5l-5,-5l2,-2l3,3l6.5,-6.5l2,2z" />
+    <group android:translateX="-1" android:translateY="-1" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="-9" android:pivotX="46" android:pivotY="52">
+        <path android:fillColor="#80CBC4" android:fillType="evenOdd" android:pathData="M31,34h32a4,4 0,0 1,4 4v25a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-25a4,4 0,0 1,4 -4z" />
+    </group>
+    </group>
+    <group android:translateX="-1" android:translateY="-1" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="0" android:pivotX="46" android:pivotY="52">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M31,37h32a4,4 0,0 1,4 4v25a4,4 0,0 1,-4 4h-32a4,4 0,0 1,-4 -4v-25a4,4 0,0 1,4 -4z" />
+        <path android:fillColor="#B3E5FC" android:fillType="evenOdd" android:pathData="M32,40h30a2,2 0,0 1,2 2v23a2,2 0,0 1,-2 2h-30a2,2 0,0 1,-2 -2v-23a2,2 0,0 1,2 -2z" />
+        <path android:fillColor="#FFB300" android:fillType="evenOdd" android:pathData="M38,43.5a3.8,3.8 0,1 1,0 7.6a3.8,3.8 0,1 1,0 -7.6z" />
+        <path android:fillColor="#26A69A" android:fillType="evenOdd" android:pathData="M30,64.5l9,-10.5l6.5,7l6,-8.5l12.5,14h-32a2,2 0,0 1,-2 -2z" />
+    </group>
+    </group>
+    <group android:translateX="-1" android:translateY="-1" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="35" android:pivotX="68" android:pivotY="60">
+        <path android:fillColor="#004D40" android:fillType="evenOdd" android:pathData="M56.5,64.6c0,-3 2.4,-5.4 5.4,-5.4h12.2c3,0 5.4,2.4 5.4,5.4l3.5,18.4h-30z" />
+        <path android:fillColor="#D7A06B" android:fillType="evenOdd" android:pathData="M67.8,33h0.39999999999999947a2.2,2.2 0,0 1,2.2 2.2v21.6a2.2,2.2 0,0 1,-2.2 2.2h-0.39999999999999947a2.2,2.2 0,0 1,-2.2 -2.2v-21.6a2.2,2.2 0,0 1,2.2 -2.2z" />
+        <path android:fillColor="#E53935" android:fillType="evenOdd" android:pathData="M61.8,57h12.4a1.8,1.8 0,0 1,1.8 1.8v2.9a1.8,1.8 0,0 1,-1.8 1.8h-12.4a1.8,1.8 0,0 1,-1.8 -1.8v-2.9a1.8,1.8 0,0 1,1.8 -1.8z" />
+        <path android:fillColor="#FFCA28" android:fillType="evenOdd" android:pathData="M60,63.5h16l4.2,17h-24.4z" />
+        <path android:fillColor="#F9A825" android:fillType="evenOdd" android:pathData="M63.4,68h1.5l-1.6,12.5h-1.6zM67.3,68h1.5v12.5h-1.5zM71.1,68h1.5l1.8,12.5h-1.6z" />
+    </group>
+    </group>
+    <group android:translateX="-1" android:translateY="-1" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="0" android:pivotX="0" android:pivotY="0">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M76,31L77.32,35.68L82,37L77.32,38.32L76,43L74.68,38.32L70,37L74.68,35.68z" />
+        <path android:fillColor="#FFF59D" android:fillType="evenOdd" android:pathData="M68,25.8L68.704,28.296L71.2,29L68.704,29.704L68,32.2L67.296,29.704L64.8,29L67.296,28.296z" />
+    </group>
+    </group>
 </vector>

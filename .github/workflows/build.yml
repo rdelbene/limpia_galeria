@@ -2,6 +2,7 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -40,8 +41,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" limpia-galeria.apk \
-            --title "Limpia Galería build ${{ github.run_number }}" --notes "APK versión 1.0.${{ github.run_number }} (firma fija: se instala encima de la anterior)"
+          git log -1 --format='%s%n%n%b' > notes.txt
+          gh release create "build-${{ github.run_number }}" limpia-galeria.apk --latest \
+            --title "Limpia Galería build ${{ github.run_number }}" --notes-file notes.txt
 
       - name: Publish build log on failure
         if: failure()
@@ -50,5 +52,5 @@ jobs:
         run: |
           grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -n 150 > build-errors.log || true
           tail -n 200 build.log >> build-errors.log || echo "no log" > build-errors.log
-          gh release create "build-${{ github.run_number }}-failed" build-errors.log \
+          gh release create "build-${{ github.run_number }}-failed" build-errors.log --prerelease \
             --title "FAILED build ${{ github.run_number }}" --notes "Build log"

@@ -142,7 +142,7 @@ class ScanService : Service() {
     private fun note(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, ScanService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CH).setSmallIcon(android.R.drawable.ic_menu_gallery)
+        return Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_note)
             .setContentTitle(Scanner.phase.ifEmpty { "Analizando la galería" })
             .setContentText(if (Scanner.total > 0) "${Scanner.done} de ${Scanner.total}" else "Preparando…")
             .setProgress(Scanner.total, Scanner.done, Scanner.total == 0)

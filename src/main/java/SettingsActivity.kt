@@ -38,6 +38,15 @@ class SettingsActivity : Activity() {
                 .setPositiveButton("Sí") { _, _ -> Store.get(this).clearIgnored(); Results.current = null; toast("Listo") }
                 .setNegativeButton("Cancelar", null).show()
         }
+        item("Buscar actualización", "Versión instalada: ${Updater.versionName(this)}. También se busca sola una vez por día.") {
+            toast("Buscando…")
+            Updater.check(this, true) { r, e ->
+                if (isDestroyed) return@check
+                if (e != null) toast("No se pudo buscar: ${e.message}")
+                else if (r == null) toast("Ya tenés la última versión")
+                else { toast("Hay una versión nueva: 1.0.${r.build}"); finish() }
+            }
+        }
         item("Copia en la nube", "Si usás Google Fotos con copia de seguridad, probá primero con una sola foto y fijate qué pasa con la copia de la nube.") {}
     }
 

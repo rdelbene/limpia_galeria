@@ -1,6 +1,6 @@
 # Limpia Galería
 
-App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca fotos que sobran y las manda a la papelera de Android. No tiene permiso de internet: todo se analiza en el celular. No borra nada sin la confirmación de Android.
+App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca fotos que sobran y las manda a la papelera de Android. Las fotos se analizan en el celular y no se mandan a ningún lado; internet se usa solo para buscar y bajar versiones nuevas de la app. No borra nada sin la confirmación de Android.
 
 - **Parecidas:** misma carpeta, sacadas con poca diferencia de tiempo y con la misma escena. Propone conservar la mejor según nitidez, exposición y caras. El original y su copia `_HDRx` de Nivel HDR (o el JPG y el DNG de una toma) cuentan como una sola foto.
 - **Copias:** archivos idénticos (SHA-256) en cualquier carpeta, y fotos recomprimidas por WhatsApp. Las segundas son una sospecha y no vienen marcadas.
@@ -14,3 +14,6 @@ Las favoritas están protegidas. El análisis corre en segundo plano; después d
 `ImageMath.kt` y `Grouping.kt` tienen toda la detección y no usan nada de Android. `Scanner.kt` analiza, `Store.kt` guarda lo medido, `Results.kt` arma las categorías y el resto son pantallas. Sin dependencias externas.
 
 Cada push compila el APK con GitHub Actions y lo publica como release `build-N`, con firma fija: se instala encima de la anterior.
+
+## Actualizaciones
+`Updater.kt` compara el número de la última release `build-N` con el instalado, al abrir la app y una vez por día. Si hay una más nueva avisa, la baja, revisa tamaño, SHA-256, paquete y versión, y se la pasa al instalador de Android, que pide confirmación y exige la misma firma. El texto que se ve en el aviso es el mensaje del último commit. Las compilaciones fallidas se publican como pre-release, para que la app no las tome.

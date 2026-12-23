@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono de las notificaciones -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+    <group android:translateX="-23" android:translateY="-23" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="0" android:pivotX="46" android:pivotY="52">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M31,37h28a4,4 0,0 1,4 4v11l-18.5,18h-13.5a4,4 0,0 1,-4 -4v-25a4,4 0,0 1,4 -4zM38,43.5a3.8,3.8 0,1 0,0 7.6a3.8,3.8 0,1 0,0 -7.6z" />
+    </group>
+    </group>
+    <group android:translateX="-23" android:translateY="-23" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="35" android:pivotX="68" android:pivotY="60">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M67.8,34h0.39999999999999947a2.2,2.2 0,0 1,2.2 2.2v16.6a2.2,2.2 0,0 1,-2.2 2.2h-0.39999999999999947a2.2,2.2 0,0 1,-2.2 -2.2v-16.6a2.2,2.2 0,0 1,2.2 -2.2z" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M61.8,57h12.4a1.8,1.8 0,0 1,1.8 1.8v2.4a1.8,1.8 0,0 1,-1.8 1.8h-12.4a1.8,1.8 0,0 1,-1.8 -1.8v-2.4a1.8,1.8 0,0 1,1.8 -1.8z" />
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M61,65h14l4.2,14.5h-22.4z" />
+    </group>
+    </group>
+    <group android:translateX="-23" android:translateY="-23" android:scaleX="0.93" android:scaleY="0.93" android:pivotX="54" android:pivotY="54">
+    <group android:rotation="0" android:pivotX="0" android:pivotY="0">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M76,31L77.32,35.68L82,37L77.32,38.32L76,43L74.68,38.32L70,37L74.68,35.68z" />
+    </group>
+    </group>
+</vector>

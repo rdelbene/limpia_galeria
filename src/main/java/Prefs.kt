@@ -16,6 +16,7 @@ class Prefs(ctx: Context) {
     var excluded: Set<String>
         get() = p.getStringSet("excluded", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("excluded", v).apply() }
+    var updateNotified get() = p.getLong("updNote", 0); set(v) = p.edit().putLong("updNote", v).apply()
     /** Ya se hizo un análisis completo: los siguientes arrancan solos y miran solo lo nuevo. */
     var analyzed get() = p.getBoolean("analyzed", false); set(v) { p.edit().putBoolean("analyzed", v).apply() }
 }
