@@ -1,7 +1,5 @@
 package com.rdelbene.limpiagaleria
 
-import kotlin.math.ln
-import kotlin.math.max
 
 /** Decide qué fotos van juntas y cuál conviene conservar. */
 object Grouping {
@@ -16,29 +14,27 @@ object Grouping {
         return ImageMath.shiftedCorrelation(a, b) >= SIMILAR[level]
     }
 
-    /** Nitidez comparable entre las fotos de un grupo. */
-    private fun sharp(p: Photo, fine: Boolean) = if (fine) p.fine else p.feat?.let { it.detail * 10_000 / (it.std * it.std + 25) } ?: 0f
-
-    /** Por debajo de este porcentaje de la más nítida, una foto no puede ganar por linda que sea la luz. */
-    private const val MIN_SHARP = 70
-
-    /** Puntaje para elegir la mejor: nitidez más luz y color. 20 puntos de luz y color equivalen a pasar de 78 % a 100 % de nitidez. */
-    private fun score(p: Photo, fine: Boolean, faces: Boolean): Double {
-        val f = p.feat ?: return -99.0
-        var s = ln(1.0 + sharp(p, fine))
-        // Si en todas se ven las mismas caras, pesa también que estén nítidas ellas y no el fondo
-        if (faces) s = 0.5 * s + 0.5 * ln(1.0 + p.faceDetail)
-        s += if (fine) 0.025 * p.look else -2.0 * f.clip
-        return s + 0.15 * ln(max(1L, p.pixels).toDouble())
+    /** Nitidez comparable entre las fotos de un grupo. Si en todas hay las mismas caras, cuenta también que estén nítidas ellas. */
+    private fun sharp(p: Photo, fine: Boolean, faces: Boolean): Float = when {
+        !fine -> p.feat?.let { it.detail * 10_000 / (it.std * it.std + 25) } ?: 0f
+        faces -> kotlin.math.sqrt(p.fine * p.faceDetail)
+        else -> p.fine
     }
 
     /** Nitidez de cada foto respecto de la más nítida del grupo, de 0 a 100. */
     fun sharpness(photos: List<Photo>): Map<Long, Int> {
         val fine = photos.all { it.fine >= 0 }
-        val top = photos.maxOf { sharp(it, fine) }
+        val faces = photos.map { it.faces }.distinct().let { it.size == 1 && it[0] > 0 } && photos.any { it.faceDetail > 0 }
+        val top = photos.maxOf { sharp(it, fine, faces) }
         if (top <= 0f) return emptyMap()
-        return photos.associate { it.id to (100 * kotlin.math.sqrt(sharp(it, fine) / top)).toInt() }
+        return photos.associate { it.id to kotlin.math.round(100 * kotlin.math.sqrt(sharp(it, fine, faces) / top)).toInt() }
     }
+
+    /**
+     * Escalón de nitidez, 0 = el mejor. Dentro de un escalón la diferencia casi no se ve, así que se toma como empate
+     * y decide el segundo criterio (luz y color). Con el porcentaje exacto nunca habría empates.
+     */
+    fun sharpTier(pct: Int) = when { pct >= 80 -> 0; pct >= 60 -> 1; pct >= 40 -> 2; pct >= 20 -> 3; else -> 4 }
 
     /** Parecidas: misma carpeta, sacadas con poca diferencia de tiempo. */
     fun similarGroups(photos: List<Photo>, windowMs: Long, level: Int): List<Group> {
@@ -64,16 +60,16 @@ object Grouping {
     }
 
     fun rank(units: List<List<Photo>>): Group {
-        val all = units.flatten()
-        val fine = all.all { it.fine >= 0 }
-        val counts = units.map { u -> u.maxOf { it.faces } }.distinct()
-        val faces = counts.size == 1 && counts[0] > 0
-        // Una favorita queda protegida igual, pero no desplaza a la más nítida
-        // A igual calidad se queda la que no tiene "(1)" en el nombre
-        val pct = if (fine) sharpness(all) else emptyMap()
-        val able = units.filter { u -> u.any { (pct[it.id] ?: 100) >= MIN_SHARP } }.ifEmpty { units }
-        val best = able.sortedBy { u -> Photo.nameRank(u[0].name) }.maxByOrNull { u -> u.maxOf { score(it, fine, faces) } }!!
-        val rest = units.filter { it !== best }
+        val pct = sharpness(units.flatten())
+        fun sharp(u: List<Photo>) = u.maxOf { pct[it.id] ?: 100 }
+        // Primero nitidez, después luz y color. Si todo empata: resolución, y el nombre sin "(1)".
+        // Una favorita queda protegida igual, pero no cambia el orden.
+        val order = units.sortedWith(compareBy<List<Photo>> { sharpTier(sharp(it)) }
+            .thenByDescending { u -> u.maxOf { it.look.toInt() } }
+            .thenByDescending { sharp(it) }
+            .thenByDescending { u -> u.maxOf { it.pixels } }
+            .thenBy { Photo.nameRank(it[0].name) })
+        val best = order[0]; val rest = order.drop(1)
         return Group(best + rest.flatten(), best[0],
             rest.flatten().filter { !it.favorite }.map { it.id }.toSet())
     }

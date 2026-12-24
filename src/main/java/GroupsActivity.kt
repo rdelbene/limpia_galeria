@@ -35,7 +35,7 @@ class GroupsActivity : Activity() {
         dark()
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Se conserva la mejor de cada grupo: nítida y con buena luz y color. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
+        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Ordenadas de mejor a peor: primero por nitidez y, si es parecida, por luz y color. Se conserva la primera. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
             else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
@@ -283,6 +283,7 @@ class GroupsActivity : Activity() {
                     p.id == g.best.id && cat == Cat.SIMILAR -> "La mejor"
                     p.id == g.best.id -> "Conservar"
                     sameAsBest -> "Misma toma"
+                    cat == Cat.SIMILAR -> "${g.photos.map { it.unit }.distinct().indexOf(p.unit) + 1}.ª"
                     else -> ""
                 }, p.size.human() + (sharp[p.id]?.let { "\nNitidez $it % · luz y color ${p.look.toInt()}" } ?: ""), p.id == g.best.id && p.id !in selected)
                 c.onMark { toggle(p) }
