@@ -45,6 +45,7 @@ class CompareActivity : Activity() {
     private lateinit var s: Session
     private var photos: List<Photo> = emptyList()
     private var sharp: Map<Long, Int> = emptyMap()
+    private var score: Map<Long, Int> = emptyMap()
     private var at = 0
     private val flow = TrashFlow(this)
     private val grouped get() = s.cat == Cat.SIMILAR || s.cat == Cat.COPIES || s.cat == Cat.VIDEO_COPIES
@@ -56,7 +57,7 @@ class CompareActivity : Activity() {
         // Android cerró la app mientras estaba en segundo plano: se vuelve a la lista
         s = session ?: run { finish(); return }
         photos = s.photos; at = photos.indexOf(s.first).coerceAtLeast(0)
-        if (s.cat == Cat.SIMILAR) sharp = Grouping.sharpness(photos)
+        if (s.cat == Cat.SIMILAR) { sharp = Grouping.sharpness(photos); score = Grouping.scores(photos) }
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
         info = label("", 13f, TEXT2).apply { setPadding(dp(14), dp(10), dp(14), dp(8)); setTextIsSelectable(true) }
         root.addView(info)
@@ -189,7 +190,7 @@ class CompareActivity : Activity() {
         val p = now; val del = p.id in s.selected
         if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
         info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
-            (sharp[p.id]?.let { "\nNitidez $it % · luz y color ${p.look.toInt()} de 100" } ?: "")
+            (sharp[p.id]?.let { "\nPuntaje ${score[p.id]} · nitidez $it % · luz y color ${p.look.toInt()} de 100" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }
             grouped -> { leftBtn.text = "Dejar solo esta"; rightBtn.text = if (p.favorite) "★ Protegida" else if (del) "Marcada ✕\nTocá para conservar" else "Se conserva\nTocá para marcar" }

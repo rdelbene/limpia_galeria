@@ -35,7 +35,7 @@ class GroupsActivity : Activity() {
         dark()
         cat = Cat.valueOf(intent.getStringExtra("cat") ?: Cat.SIMILAR.name)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Ordenadas de mejor a peor: primero por nitidez y, si es parecida, por luz y color. Se conserva la primera. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
+        root.addView(header(cat.title, if (cat == Cat.SIMILAR) "Ordenadas de mejor a peor. El puntaje combina nitidez, que pesa más, con luz y color. Se conserva la primera. Tocá una foto para verla y comparar; tocá el círculo para marcarla."
             else if (cat == Cat.VIDEO_COPIES) "Los idénticos ya vienen marcados; los que parecen el mismo en otra calidad, no. Tocá un video para verlo."
             else "Las idénticas ya vienen marcadas; las que parecen reenvíos de WhatsApp, no. Tocá una foto para verla; tocá el círculo para marcarla."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
@@ -276,6 +276,7 @@ class GroupsActivity : Activity() {
             while (strip.childCount > g.photos.size) strip.removeViewAt(strip.childCount - 1)
             while (strip.childCount < g.photos.size) strip.addView(PhotoCell(this@GroupsActivity), LinearLayout.LayoutParams(dp(172), dp(210)).apply { rightMargin = dp(6) })
             val sharp = if (cat == Cat.SIMILAR) Grouping.sharpness(g.photos) else emptyMap()
+            val score = if (cat == Cat.SIMILAR) Grouping.scores(g.photos) else emptyMap()
             g.photos.forEachIndexed { k, p ->
                 val c = strip.getChildAt(k) as PhotoCell
                 val sameAsBest = cat == Cat.SIMILAR && p.unit == g.best.unit
@@ -285,7 +286,7 @@ class GroupsActivity : Activity() {
                     sameAsBest -> "Misma toma"
                     cat == Cat.SIMILAR -> "${g.photos.map { it.unit }.distinct().indexOf(p.unit) + 1}.ª"
                     else -> ""
-                }, p.size.human() + (sharp[p.id]?.let { "\nNitidez $it % · luz y color ${p.look.toInt()}" } ?: ""), p.id == g.best.id && p.id !in selected)
+                }, p.size.human() + (sharp[p.id]?.let { "\nPuntaje ${score[p.id]} · nitidez $it % · luz ${p.look.toInt()}" } ?: ""), p.id == g.best.id && p.id !in selected)
                 c.onMark { toggle(p) }
                 c.setOnClickListener { CompareActivity.open(this@GroupsActivity, cat, g.photos, p, selected) }
             }
