@@ -34,14 +34,15 @@ class GridActivity : Activity() {
         root.addView(header(cat.title, when (cat) {
             Cat.BLURRY -> "Primero las más borrosas. La app se puede equivocar: tocá una foto para verla y decidir. El círculo la marca."
             Cat.VIDEOS -> "Primero los más pesados. Tocá un video para verlo y decidir. El círculo lo marca."
+            Cat.SHORT_VIDEOS -> "Suelen ser un toque sin querer. Primero los más nuevos. Tocá un video para verlo y decidir. El círculo lo marca."
             else -> "Primero las más pesadas. Tocá una foto para verla y decidir. El círculo la marca."
         }))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
-        tools.addView(pill("Marcar todas") {
+        tools.addView(pill(if (isVideo()) "Marcar todos" else "Marcar todas") {
             val before = HashSet(selected); val all = selected.size < photos.size
             if (all) selected.addAll(photos.map { it.id }) else selected.clear()
             refresh()
-            undoBar(if (all) "Marcaste ${cuantas(photos)}" else "Desmarcaste todas") { selected.clear(); selected.addAll(before); refresh() }
+            undoBar(if (all) "Marcaste ${cuantas(photos)}" else "Desmarcaste todo") { selected.clear(); selected.addAll(before); refresh() }
         }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { rightMargin = dp(8) })
         keep = pill("Conservar") {
             val l = photos.filter { it.id in selected }
@@ -55,7 +56,7 @@ class GridActivity : Activity() {
         tools.addView(keep, LinearLayout.LayoutParams(0, WRAP, 1f))
         root.addView(tools)
         val more = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
-        more.addView(pill(if (cat == Cat.VIDEOS) "⚡ Repasar de a uno" else "⚡ Repasar de a una", 0xFF123B36.toInt()) {
+        more.addView(pill(if (isVideo()) "⚡ Repasar de a uno" else "⚡ Repasar de a una", 0xFF123B36.toInt()) {
             if (photos.isNotEmpty()) QuickActivity.open(this, cat, photos)
         }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
         again = pill("↻ Buscar de nuevo") { Research.ask(this, cat) { search() } }
@@ -81,6 +82,8 @@ class GridActivity : Activity() {
         setContentView(root)
         Results.current?.let { show(it) } ?: Results.load(this) { r -> if (!isDestroyed && r != null) show(r) }
     }
+
+    private fun isVideo() = cat == Cat.VIDEOS || cat == Cat.SHORT_VIDEOS
 
     private fun search() {
         again.isEnabled = false

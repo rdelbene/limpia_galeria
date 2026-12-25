@@ -21,6 +21,7 @@ class TrashActivity : Activity() {
     private lateinit var restore: TextView
     private lateinit var delete: TextView
     private lateinit var empty: TextView
+    private lateinit var files: TextView
     private val flow = TrashFlow(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +29,9 @@ class TrashActivity : Activity() {
         dark()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
         root.addView(header("Papelera", "Android las borra solo cuando vence el plazo; ahí se libera el espacio. También aparecen las que mandaron otras apps. Tocá una foto para verla; tocá el círculo para elegirla."))
+        files = pill("", 0xFF123B36.toInt()) { startActivity(Intent(this, FilesActivity::class.java).putExtra("trash", true)) }
+        root.addView(files, LinearLayout.LayoutParams(MATCH, WRAP).apply { setMargins(dp(16), 0, dp(16), dp(10)) })
+        files.visibility = View.GONE
         empty = label("Cargando…", 15f, TEXT2).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(40), dp(20), 0) }
         root.addView(empty)
         root.addView(GridView(this).apply {
@@ -53,6 +57,19 @@ class TrashActivity : Activity() {
         load()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!DownloadsBox.allowed()) return
+        Thread {
+            val l = try { DownloadsBox.box().trashed() } catch (e: Exception) { emptyList() }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                files.visibility = if (l.isEmpty()) View.GONE else View.VISIBLE
+                files.text = "⬇️ De Descargas: ${archivos(l.size)} (${l.sumOf { it.size }.human()})  ›"
+            }
+        }.start()
+    }
+
     private fun target() = items.map { it.first }.filter { selected.isEmpty() || it.id in selected }
 
     private fun after(ok: Set<Long>, what: String) {
@@ -73,7 +90,7 @@ class TrashActivity : Activity() {
         restore.text = "Recuperar $which"
         delete.text = "Borrar $which (${bytes.human()})"
         for (b in listOf(restore, delete)) { b.isEnabled = items.isNotEmpty(); b.alpha = if (items.isEmpty()) 0.4f else 1f }
-        empty.text = "La papelera está vacía"
+        empty.text = "No hay fotos ni videos en la papelera"
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
         adapter.notifyDataSetChanged()
     }

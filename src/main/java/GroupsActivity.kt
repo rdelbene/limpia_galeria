@@ -206,7 +206,7 @@ class GroupsActivity : Activity() {
         selected.removeAll(gone); selected.removeAll(ignore.toSet())
         val ign = ignore.toSet()
         var r = (Results.current ?: return).without(gone)
-        r = Results(r.total, r.pending, r.groups.mapValues { (c, gs) -> if (c == cat) gs.filter { g -> g.photos.none { it.id in ign } } else gs }, r.lists)
+        r = Results(r.total, r.pending, r.groups.mapValues { (c, gs) -> if (c == cat) gs.filter { g -> g.photos.none { it.id in ign } } else gs }, r.lists, r.files)
         Results.current = r
         show(r, false)
     }

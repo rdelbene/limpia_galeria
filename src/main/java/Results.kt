@@ -7,21 +7,23 @@ import java.util.concurrent.Executors
 
 enum class Cat(val key: String, val title: String) {
     SIMILAR("sim", "Parecidas"), COPIES("dup", "Copias"), BLURRY("blur", "Borrosas"),
-    VIDEOS("vid", "Videos pesados"), VIDEO_COPIES("vdup", "Videos repetidos"), QUICK("quick", "Modo rápido"),
+    VIDEOS("vid", "Videos pesados"), VIDEO_COPIES("vdup", "Videos repetidos"), SHORT_VIDEOS("short", "Videos cortitos"), QUICK("quick", "Modo rápido"),
+    DOWNLOADS("down", "Descargas pesadas"),
     SHOTS("shot", "Capturas viejas"), WHATSAPP("wa", "WhatsApp viejas")
 }
 
 /** Lo encontrado en cada categoría. Se rehace en un momento a partir de lo ya medido. */
 class Results(
     val total: Int, val pending: Int,
-    val groups: Map<Cat, List<Group>>, val lists: Map<Cat, List<Photo>>
+    val groups: Map<Cat, List<Group>>, val lists: Map<Cat, List<Photo>>,
+    val files: List<DFile> = emptyList()
 ) {
     fun without(ids: Set<Long>) = Results(total - ids.size, pending,
         groups.mapValues { (c, gs) -> gs.mapNotNull { g -> shrink(c, g, ids) } },
-        lists.mapValues { (_, l) -> l.filter { it.id !in ids } })
+        lists.mapValues { (_, l) -> l.filter { it.id !in ids } }, files)
 
     /** Saca de una lista lo que se eligió conservar. */
-    fun hide(cat: Cat, ids: Set<Long>) = Results(total, pending, groups, lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l })
+    fun hide(cat: Cat, ids: Set<Long>) = Results(total, pending, groups, lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l }, files)
 
     private fun shrink(c: Cat, g: Group, ids: Set<Long>): Group? {
         if (g.photos.none { it.id in ids }) return g
@@ -35,6 +37,7 @@ class Results(
 
     /** Cantidad y bytes de lo que se sugiere borrar (o de todo, en las listas simples). */
     fun summary(c: Cat): Pair<Int, Long> {
+        if (c == Cat.DOWNLOADS) return files.size to files.sumOf { it.size }
         groups[c]?.let { gs ->
             val s = gs.flatMap { g -> g.photos.filter { it.id in g.suggested } }
             return s.size to s.sumOf { it.size }
@@ -43,13 +46,34 @@ class Results(
         return l.size to l.sumOf { it.size }
     }
 
+    /** Lo que probablemente sobra, por ítem. No cuenta los videos pesados, que pueden ser los que más querés guardar. */
+    fun cleanable(): List<Pair<Cat, Long>> = LISTED.map { it to summary(it).second }.filter { it.second > 0 }.sortedByDescending { it.second }
+
+    /** El total, sin contar dos veces un archivo que está en varios ítems. */
+    fun cleanableBytes(): Long {
+        val all = HashMap<Long, Long>()
+        for (c in LISTED) {
+            groups[c]?.forEach { g -> g.photos.forEach { if (it.id in g.suggested) all[it.id] = it.size } }
+            lists[c]?.forEach { all[it.id] = it.size }
+        }
+        return all.values.sum() + files.sumOf { it.size }
+    }
+
     companion object {
-        @Volatile var current: Results? = null
+        private val LISTED = listOf(Cat.SIMILAR, Cat.COPIES, Cat.VIDEO_COPIES, Cat.BLURRY, Cat.SHORT_VIDEOS, Cat.SHOTS, Cat.WHATSAPP, Cat.DOWNLOADS)
         private val exec = Executors.newSingleThreadExecutor()
         private val ui = Handler(Looper.getMainLooper())
+        @Volatile private var app: Context? = null
+        @Volatile var current: Results? = null
+            set(v) {
+                field = v
+                // El widget muestra siempre lo último, también después de borrar
+                val c = app
+                if (v != null && c != null) exec.execute { try { Widget.save(c, v) } catch (e: Exception) { android.util.Log.w("LimpiaGaleria", "widget: $e") } }
+            }
 
         fun load(ctx: Context, done: (Results?) -> Unit) {
-            val app = ctx.applicationContext
+            val app = ctx.applicationContext; this.app = app
             exec.execute {
                 val r = try { compute(app) } catch (e: Exception) { android.util.Log.e("LimpiaGaleria", "resultados", e); null }
                 if (r != null) current = r
@@ -92,6 +116,13 @@ class Results(
             val vids = videos(ctx)
             val ignV = st.ignored(Cat.VIDEOS.key); val ignVd = st.ignored(Cat.VIDEO_COPIES.key); val ignQ = st.ignored(Cat.QUICK.key)
             val heavy = vids.filter { !it.favorite && it.id !in ignV && it.size >= p.videoMb * 1048576L }.sortedByDescending { it.size }
+            val ignS = st.ignored(Cat.SHORT_VIDEOS.key)
+            // Solo los de la cámara: los GIF que manda WhatsApp también son videos de pocos segundos
+            val short = vids.filter { !it.favorite && it.id !in ignS && it.kind == Kind.NORMAL && it.path.startsWith("DCIM", true) && it.duration in 1 until p.shortSec * 1000L }.sortedByDescending { it.date }
+            val files = if (!DownloadsBox.allowed()) emptyList() else try {
+                val ignD = st.ignored(Cat.DOWNLOADS.key)
+                DownloadsBox.box().let { b -> b.purge(now); b.scan(p.downMb * 1048576L, now).filter { it.id !in ignD } }
+            } catch (e: Exception) { android.util.Log.w("LimpiaGaleria", "descargas: $e"); emptyList() }
             val forVd = vids.filter { it.id !in ignVd }
             val vExact = Grouping.exactGroups(forVd)
             val vCopies = Grouping.videoCopies(forVd, vExact.flatMap { it.suggested }.toSet())
@@ -99,7 +130,7 @@ class Results(
             val quick = all.filter { !it.favorite && it.id !in ignQ }.sortedByDescending { if (it.taken > 0) it.taken else it.modified * 1000 }
             return Results(all.size, vPending.size + all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
                 mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa, Cat.VIDEO_COPIES to vExact + vCopies),
-                mapOf(Cat.VIDEOS to heavy, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)))
+                mapOf(Cat.VIDEOS to heavy, Cat.SHORT_VIDEOS to short, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)), files)
         }
     }
 }

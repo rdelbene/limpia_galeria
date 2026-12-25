@@ -7,6 +7,9 @@ App Android (pensada para el Motorola Edge 50 Ultra, Android 11+) que busca foto
 - **Borrosas:** mide la nitidez por zonas, para no confundir un fondo desenfocado con una foto movida. No vienen marcadas. Solo mira DCIM.
 - **Capturas y WhatsApp viejas:** según la antigüedad elegida en Ajustes. No vienen marcadas.
 - **Videos pesados y repetidos:** ordenados por tamaño; idénticos por SHA-256 (marcados) o el mismo video en otra calidad (misma duración y mismo cuadro del medio, sin marcar).
+- **Videos cortitos:** grabaciones de la cámara de menos de 3 segundos (ajustable).
+- **Descargas pesadas:** archivos de la carpeta Download que no son fotos ni videos. Necesita "Acceso a todos los archivos" (opcional). Como Android solo tiene papelera para fotos y videos, usa una propia (`Files.kt`): `Download/.limpia_papelera/<momento>/<ruta original>`, que se vacía a los 30 días.
+- **Widget:** espacio que se puede liberar y espacio libre.
 - **Modo rápido:** una foto por vez; a la derecha se conserva, a la izquierda se marca. Con toda la galería o dentro de una lista. Se puede deshacer, y nada se mueve hasta confirmarlo.
 - **Papelera:** recuperar o borrar para siempre.
 

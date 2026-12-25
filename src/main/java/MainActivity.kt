@@ -160,12 +160,15 @@ class MainActivity : Activity() {
             entry("⚡", "Modo rápido", "Una foto por vez: deslizás para conservar o borrar", if (q.isEmpty()) "Ya repasaste todas" else "${fotos(q.size)} sin repasar", q.isNotEmpty(), Cat.QUICK) { quick(q) }
             if (Gallery.videosAllowed(this)) {
                 card(r, Cat.VIDEOS, "🎬", "Videos de ${p.videoMb} MB o más")
+                card(r, Cat.SHORT_VIDEOS, "⏱️", "Grabaciones de menos de ${p.shortSec} segundos")
                 card(r, Cat.VIDEO_COPIES, "🎞️", "El mismo video guardado más de una vez")
             } else entry("🎬", "Videos", "Los más pesados y los repetidos", "Tocá para dar acceso a los videos", true) { requestPermissions(Gallery.permissions(), 2) }
             card(r, Cat.COPIES, "📑", "La misma foto guardada más de una vez")
             card(r, Cat.BLURRY, "🌫️", "Movidas o fuera de foco")
             card(r, Cat.SHOTS, "📱", "Capturas de pantalla de más de ${p.shotDays} días")
             card(r, Cat.WHATSAPP, "💬", "Fotos recibidas hace más de ${p.waDays} días")
+            if (DownloadsBox.allowed()) card(r, Cat.DOWNLOADS, "⬇️", "Instaladores, ZIP, PDF y otros de ${p.downMb} MB o más")
+            else entry("⬇️", Cat.DOWNLOADS.title, "Instaladores, ZIP y PDF olvidados", "Tocá para dar acceso", true) { DownloadsBox.askAccess(this) }
         }
         Store.get(this).actions().firstOrNull()?.let { a ->
             entry("↩️", "Deshacer", "Tocá para volver atrás esto u otra acción anterior", "${a.text} · ${Undo.where(a)}", true) {
@@ -249,14 +252,15 @@ class MainActivity : Activity() {
         val groups = r.groups[c]?.size
         val line = when {
             n > 0 && r.groups[c]?.firstOrNull()?.best?.video == true -> "Sobran ${videos(n)} en $groups grupos · ${bytes.human()}"
-            c == Cat.VIDEOS && n > 0 -> "${videos(n)} · ${bytes.human()}"
+            c == Cat.DOWNLOADS && n > 0 -> "${archivos(n)} · ${bytes.human()}"
+            (c == Cat.VIDEOS || c == Cat.SHORT_VIDEOS) && n > 0 -> "${videos(n)} · ${bytes.human()}"
             n == 0 && groups != null && groups > 0 -> "$groups grupos para mirar"
             n == 0 -> "Nada para limpiar"
             groups != null -> "Sobran ${fotos(n)} en $groups grupos · ${bytes.human()}"
             else -> "${fotos(n)} · ${bytes.human()}"
         }
         entry(icon, c.title, sub, line, n > 0, c) {
-            startActivity(Intent(this, if (groups != null) GroupsActivity::class.java else GridActivity::class.java).putExtra("cat", c.name))
+            startActivity(Intent(this, if (c == Cat.DOWNLOADS) FilesActivity::class.java else if (groups != null) GroupsActivity::class.java else GridActivity::class.java).putExtra("cat", c.name))
         }
     }
 

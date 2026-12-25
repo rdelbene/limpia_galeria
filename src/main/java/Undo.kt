@@ -26,6 +26,17 @@ object Undo {
             for ((id, _) in a.items) st.unignore(id, a.cat)
             st.removeAction(a.id); done(); return
         }
+        if (a.cat == Cat.DOWNLOADS.key) {
+            Thread {
+                val n = try { DownloadsBox.restoreBatch(act, a.items[0].first) } catch (e: Exception) { 0 }
+                act.runOnUiThread {
+                    st.removeAction(a.id)
+                    act.toast(if (n == 0) "Ya no están en la papelera" else "Recuperado: ${archivos(n)}")
+                    if (!act.isDestroyed) done()
+                }
+            }.start()
+            return
+        }
         Thread {
             val ids = a.items.map { it.first }.toSet()
             val still = try { Gallery.trashed(act.applicationContext).map { it.first }.filter { it.id in ids } } catch (e: Exception) { emptyList() }

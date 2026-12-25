@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/w_bg" android:orientation="vertical" android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="8dp" android:paddingTop="6dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_note" android:contentDescription="@null" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="8dp" android:paddingEnd="4dp"
+            android:text="Limpia Galería" android:textColor="#B0B4B8" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <TextView android:id="@+id/w_again" android:layout_width="44dp" android:layout_height="40dp" android:gravity="center"
+            android:text="↻" android:textColor="#4DB6AC" android:textSize="22sp" android:textStyle="bold" android:contentDescription="Actualizar" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_big" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="…" android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+    <TextView android:id="@+id/w_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="" android:textColor="#4DB6AC" android:textSize="14sp" android:maxLines="1" />
+    <TextView android:id="@+id/w_lines" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="6dp"
+        android:text="" android:textColor="#B0B4B8" android:textSize="12sp" />
+</LinearLayout>

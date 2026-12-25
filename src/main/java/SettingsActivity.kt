@@ -33,6 +33,9 @@ class SettingsActivity : Activity() {
         choice("Capturas viejas", "", dn, days, p.shotDays) { p.shotDays = it }
         choice("WhatsApp viejas", "", dn, days, p.waDays) { p.waDays = it }
         choice("Videos pesados", "", listOf("Desde 10 MB", "Desde 50 MB", "Desde 100 MB", "Desde 500 MB"), listOf(10, 50, 100, 500), p.videoMb) { p.videoMb = it }
+        choice("Videos cortitos", "", listOf("Menos de 2 segundos", "Menos de 3 segundos", "Menos de 5 segundos", "Menos de 10 segundos"), listOf(2, 3, 5, 10), p.shortSec) { p.shortSec = it }
+        choice("Descargas pesadas", "", listOf("Desde 1 MB", "Desde 5 MB", "Desde 20 MB", "Desde 100 MB"), listOf(1, 5, 20, 100), p.downMb) { p.downMb = it }
+        item("Agregar el widget", "Muestra en la pantalla de inicio cuánto espacio podés liberar") { Widget.add(this) }
         val ex = p.excluded
         item("Carpetas", if (ex.isEmpty()) "Se revisan todas" else "Sin revisar: ${ex.size}") { folders() }
         item("Volver a mostrar lo que conservé", "Olvida los \"Conservar\"") {

@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Opcional: solo para "Descargas pesadas". Se mira nada más que la carpeta Download. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -36,12 +38,24 @@
         <activity android:name=".GridActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".QuickActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".TrashActivity" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".FilesActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".SettingsActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity
             android:name=".CompareActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="false" />
         <service android:name=".ScanService" android:foregroundServiceType="dataSync" android:exported="false" />
+        <provider
+            android:name=".ShareProvider"
+            android:authorities="com.rdelbene.limpiagaleria.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <receiver android:name=".Widget" android:exported="true" android:label="Limpia Galería">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
         <receiver android:name=".InstallReceiver" android:exported="false" />
         <receiver android:name=".UpdatedReceiver" android:exported="false">
             <intent-filter>

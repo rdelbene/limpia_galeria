@@ -14,6 +14,10 @@ class Prefs(ctx: Context) {
     var shotDays get() = int("shotDays", 30); set(v) = put("shotDays", v)
     var waDays get() = int("waDays", 90); set(v) = put("waDays", v)
     var videoMb get() = int("videoMb", 50); set(v) = put("videoMb", v)
+    var shortSec get() = int("shortSec", 3); set(v) = put("shortSec", v)
+    var downMb get() = int("downMb", 5); set(v) = put("downMb", v)
+    /** Lo último que mostró el widget: bytes y un renglón por ítem. */
+    var widget get() = p.getString("widget", "")!!; set(v) { p.edit().putString("widget", v).apply() }
     var excluded: Set<String>
         get() = p.getStringSet("excluded", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("excluded", v).apply() }
