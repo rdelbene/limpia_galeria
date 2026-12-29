@@ -12,7 +12,8 @@ object Research {
         val kept = if (cat == null) st.ignoredCount() else st.ignored(cat.key).size
         val o = ArrayList<Option>()
         o.add(Option("↻", "Buscar cambios", "Lo nuevo y lo recuperado. Respeta lo que elegiste conservar.", true) { go(act, cat, start) })
-        if (kept > 0) o.add(Option("👁", "Mostrar también lo que conservé", "Vuelve a proponer ${if (kept == 1) "el archivo que elegiste" else "los $kept archivos que elegiste"} conservar.") {
+        if (kept > 0) o.add(Option("👁", if (cat == Cat.BEST) "Volver a incluir las que quité" else "Mostrar también lo que conservé", if (cat == Cat.BEST) "Vuelven a competir por un puesto" else "Vuelve a proponer ${if (kept == 1) "el archivo que elegiste" else "los $kept archivos que elegiste"} conservar.") {
+            if (cat == Cat.BEST) { st.clearIgnored(cat); go(act, cat, start); return@Option }
             act.confirm("¿Volver a mostrarlo?", "Se olvida lo que elegiste conservar${if (cat == null) "" else " en ${cat.title}"} y te lo vuelvo a proponer. No se borra ningún archivo.", "Sí, mostrar") { st.clearIgnored(cat); go(act, cat, start) }
         })
         if (cat == null) o.add(Option("⟲", "Analizar todo desde cero", "Mide otra vez cada foto y video. Tarda como la primera vez.") {

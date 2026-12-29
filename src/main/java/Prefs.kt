@@ -18,6 +18,9 @@ class Prefs(ctx: Context) {
     var downMb get() = int("downMb", 5); set(v) = put("downMb", v)
     /** Lo último que mostró el widget: bytes y un renglón por ítem. */
     var widget get() = p.getString("widget", "")!!; set(v) { p.edit().putString("widget", v).apply() }
+    var bestCount get() = int("bestCount", 20); set(v) = put("bestCount", v)
+    /** Se pidió alguna vez "Las mejores": desde ahí se miden también las fotos nuevas. */
+    var bestOn get() = p.getBoolean("bestOn", false); set(v) { p.edit().putBoolean("bestOn", v).apply() }
     var excluded: Set<String>
         get() = p.getStringSet("excluded", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("excluded", v).apply() }

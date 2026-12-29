@@ -39,6 +39,7 @@
         <activity android:name=".QuickActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".TrashActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".FilesActivity" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".BestActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity android:name=".SettingsActivity" android:screenOrientation="portrait" android:exported="false" />
         <activity
             android:name=".CompareActivity"

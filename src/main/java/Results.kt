@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 enum class Cat(val key: String, val title: String) {
     SIMILAR("sim", "Parecidas"), COPIES("dup", "Copias"), BLURRY("blur", "Borrosas"),
     VIDEOS("vid", "Videos pesados"), VIDEO_COPIES("vdup", "Videos repetidos"), SHORT_VIDEOS("short", "Videos cortitos"), QUICK("quick", "Modo rápido"),
-    DOWNLOADS("down", "Descargas pesadas"),
+    BEST("best", "Las mejores"), DOWNLOADS("down", "Descargas pesadas"),
     SHOTS("shot", "Capturas viejas"), WHATSAPP("wa", "WhatsApp viejas")
 }
 
@@ -16,14 +16,18 @@ enum class Cat(val key: String, val title: String) {
 class Results(
     val total: Int, val pending: Int,
     val groups: Map<Cat, List<Group>>, val lists: Map<Cat, List<Photo>>,
-    val files: List<DFile> = emptyList()
+    val files: List<DFile> = emptyList(),
+    val best: List<Ranked> = emptyList(), val bestPending: Int = 0
 ) {
-    fun without(ids: Set<Long>) = Results(total - ids.size, pending,
+    fun copy(total: Int = this.total, groups: Map<Cat, List<Group>> = this.groups, lists: Map<Cat, List<Photo>> = this.lists, best: List<Ranked> = this.best) =
+        Results(total, pending, groups, lists, files, best, bestPending)
+
+    fun without(ids: Set<Long>) = copy(total - ids.size,
         groups.mapValues { (c, gs) -> gs.mapNotNull { g -> shrink(c, g, ids) } },
-        lists.mapValues { (_, l) -> l.filter { it.id !in ids } }, files)
+        lists.mapValues { (_, l) -> l.filter { it.id !in ids } }, best.filter { it.photo.id !in ids })
 
     /** Saca de una lista lo que se eligió conservar. */
-    fun hide(cat: Cat, ids: Set<Long>) = Results(total, pending, groups, lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l }, files)
+    fun hide(cat: Cat, ids: Set<Long>) = copy(lists = lists.mapValues { (c, l) -> if (c == cat) l.filter { it.id !in ids } else l })
 
     private fun shrink(c: Cat, g: Group, ids: Set<Long>): Group? {
         if (g.photos.none { it.id in ids }) return g
@@ -98,6 +102,9 @@ class Results(
             return Grouping.similarGroups(all.filter { it.kind == Kind.NORMAL && it.id !in ign }, p.windowMin * 60_000L, p.similarLevel)
         }
 
+        /** Fotos a las que les falta la parte técnica de "Las mejores". */
+        fun bestMissing(all: List<Photo>) = all.filter { it.kind == Kind.NORMAL && it.tech == null && it.feat?.ok == true }
+
         private fun compute(ctx: Context): Results {
             val p = Prefs(ctx); val st = Store.get(ctx); val all = library(ctx)
             val now = System.currentTimeMillis()
@@ -128,9 +135,12 @@ class Results(
             val vCopies = Grouping.videoCopies(forVd, vExact.flatMap { it.suggested }.toSet())
             val vPending = Grouping.sameLength(vids).filter { it.frameMissing }.map { it.id }.toSet() + sameSize(vids).filter { it.sha == null }.map { it.id }
             val quick = all.filter { !it.favorite && it.id !in ignQ }.sortedByDescending { if (it.taken > 0) it.taken else it.modified * 1000 }
-            return Results(all.size, vPending.size + all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
+            val ignB = st.ignored(Cat.BEST.key); val normal = all.filter { it.kind == Kind.NORMAL }
+            val best = if (p.bestOn) Best.top(normal.filter { it.id !in ignB }, p.bestCount) else emptyList()
+            val bestPending = if (!p.bestOn) 0 else bestMissing(all).size + Best.candidates(normal, p.bestCount).count { it.aes < 0 }
+            return Results(all.size, bestPending + vPending.size + all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
                 mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa, Cat.VIDEO_COPIES to vExact + vCopies),
-                mapOf(Cat.VIDEOS to heavy, Cat.SHORT_VIDEOS to short, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)), files)
+                mapOf(Cat.VIDEOS to heavy, Cat.SHORT_VIDEOS to short, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)), files, best, bestPending)
         }
     }
 }

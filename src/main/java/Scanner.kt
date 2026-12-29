@@ -40,7 +40,7 @@ object Scanner {
             val store = Store.get(ctx)
             val all = Results.library(ctx)
 
-            if (needs(Cat.SIMILAR, Cat.COPIES, Cat.BLURRY)) {
+            if (needs(Cat.SIMILAR, Cat.COPIES, Cat.BLURRY, Cat.BEST)) {
             // 1. Medidas de cada foto, empezando por las más nuevas
             step("Analizando fotos", all.filter { it.feat == null }.sortedByDescending { it.taken }, store) { it.feat = measure(ctx, it) }
 
@@ -71,12 +71,30 @@ object Scanner {
 
             }
 
+            // 5. Las mejores, solo si alguna vez se pidieron
+            if (only == Cat.BEST || (only == null && Prefs(ctx).bestOn)) {
+                step("Midiendo luz, color y sombras", Results.bestMissing(all), store) { p ->
+                    p.tech = try { val b = Images.decode(ctx, p, 1024, true); Best.tech(pixels(b)).also { b.recycle() } }
+                    catch (e: Exception) { NOTHING } catch (e: OutOfMemoryError) { NOTHING }
+                }
+                val left = Best.candidates(all.filter { it.kind == Kind.NORMAL }, Prefs(ctx).bestCount).filter { it.aes < 0 }
+                if (left.isNotEmpty() && !cancel) {
+                    val model = Nima(ctx.assets.open("nima.bin"))
+                    step("Buscando las más bellas", left, store) { p ->
+                        p.aes = try { val b = Images.decode(ctx, p, 1024, true); model.score(Best.square(pixels(b), b.width, b.height)).also { b.recycle() } }
+                        catch (e: Exception) { 1f } catch (e: OutOfMemoryError) { 1f }
+                    }
+                }
+            }
+
             if (!cancel && only == null) Prefs(ctx).analyzed = true
         } catch (e: Exception) {
             Log.e("LimpiaGaleria", "análisis", e)
             error = e.message ?: e.javaClass.simpleName
         }
     }
+
+    private val NOTHING = Tech(0f, 0f, 0f, 0f)
 
     private fun step(name: String, list: List<Photo>, store: Store, work: (Photo) -> Unit) {
         if (cancel || list.isEmpty()) return
@@ -103,7 +121,9 @@ object Scanner {
     private fun measure(ctx: Context, p: Photo): Features = try {
         var fw = 0; var fh = 0
         val b = Images.decode(ctx, p, 1024, true) { w, h -> fw = w; fh = h }
-        val f = ImageMath.analyze(pixels(b), b.width, b.height, fw, fh)
+        val px = pixels(b)
+        val f = ImageMath.analyze(px, b.width, b.height, fw, fh)
+        p.tech = Best.tech(px)
         b.recycle(); f
     } catch (e: Exception) { Log.w("LimpiaGaleria", "no se pudo leer ${p.name}: $e"); Features(false) }
     catch (e: OutOfMemoryError) { Features(false) }

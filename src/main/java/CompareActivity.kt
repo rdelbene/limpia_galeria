@@ -144,7 +144,7 @@ class CompareActivity : Activity() {
                 val a = Undo.kept(this, listOf(p), s.cat!!); val pos = at; val was = p.id in s.selected
                 // La última: se cierra el visor y se deshace desde el inicio
                 gone(p)
-                if (!isFinishing) undoBar("Conservaste ${p.name}") {
+                if (!isFinishing) undoBar(if (s.cat == Cat.BEST) "Quitaste ${p.name} de la lista" else "Conservaste ${p.name}") {
                     Undo.run(this, flow, a) {
                         s.done?.remove(p.id); if (was) s.selected.add(p.id)
                         photos = photos.toMutableList().apply { add(pos.coerceAtMost(size), p) }
@@ -163,7 +163,7 @@ class CompareActivity : Activity() {
             }
             return
         }
-        if (p.favorite) return toast("Es favorita: está protegida")
+        if (p.favorite && s.cat != Cat.BEST) return toast("Es favorita: está protegida")
         if (s.selected.remove(p.id)) return show()
         s.selected.add(p.id)
         // En las listas largas, al marcar se pasa sola a la siguiente
@@ -190,19 +190,21 @@ class CompareActivity : Activity() {
         val p = now; val del = p.id in s.selected
         if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
         info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
+            (if (s.cat == Cat.BEST) p.tech?.let { t -> "\nPuntaje ${"%.1f".format(ES, Best.score(p))}: belleza ${Best.beauty(p).toInt()}, nitidez ${Best.sharp(p.feat!!).toInt()}, luz ${t.light.toInt()}, color ${t.color.toInt()}, contraste ${t.contrast.toInt()}, sombras ${t.shadows.toInt()}" } ?: "" else "") +
             (sharp[p.id]?.let { "\nPuntaje ${score[p.id]} · nitidez $it % · luz y color ${p.look.toInt()} de 100" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }
             grouped -> { leftBtn.text = "Dejar solo esta"; rightBtn.text = if (p.favorite) "★ Protegida" else if (del) "Marcada ✕\nTocá para conservar" else "Se conserva\nTocá para marcar" }
+            s.cat == Cat.BEST -> { leftBtn.text = "Quitar de la lista"; rightBtn.text = if (del) "Elegida ✓\nTocá para soltarla" else "Elegir" }
             else -> { leftBtn.text = "Conservar"; rightBtn.text = if (del) "Marcada ✕\nTocá para desmarcar" else "Marcar para borrar" }
         }
         val decided = s.cat != null && !s.lookOnly && (del || grouped)
         badge.visibility = if (decided) View.VISIBLE else View.GONE
-        badge.text = if (del) "✕ MARCADA PARA BORRAR" else "✓ SE CONSERVA"
-        badge.background = rounded(if (del) 0xFFD32F2F.toInt() else 0xFF00695C.toInt(), dpf(18f))
-        stage.foreground = if (decided && del) android.graphics.drawable.GradientDrawable().apply { setStroke(dp(4), 0xFFE53935.toInt()) } else null
+        badge.text = if (s.cat == Cat.BEST) "✓ ELEGIDA" else if (del) "✕ MARCADA PARA BORRAR" else "✓ SE CONSERVA"
+        badge.background = rounded(if (del && s.cat != Cat.BEST) 0xFFD32F2F.toInt() else 0xFF00695C.toInt(), dpf(18f))
+        stage.foreground = if (decided && del && s.cat != Cat.BEST) android.graphics.drawable.GradientDrawable().apply { setStroke(dp(4), 0xFFE53935.toInt()) } else null
         leftBtn.background = rounded(0xFF00695C.toInt(), dpf(22f))
-        rightBtn.background = rounded(if (del || s.cat == null) 0xFFB71C1C.toInt() else 0xFF2C3238.toInt(), dpf(22f))
+        rightBtn.background = rounded(if (s.cat == Cat.BEST) (if (del) 0xFF00695C.toInt() else 0xFF2C3238.toInt()) else if (del || s.cat == null) 0xFFB71C1C.toInt() else 0xFF2C3238.toInt(), dpf(22f))
         photos.forEachIndexed { i, q -> strip.getOrNull(i)?.bind(q, q.id in s.selected, "", highlight = i == at) }
         strip.getOrNull(at)?.let { c -> stripScroll?.post { stripScroll?.smoothScrollTo((c.left - dp(120)).coerceAtLeast(0), 0) } }
         load(p, true)

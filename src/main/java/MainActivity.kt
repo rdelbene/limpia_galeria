@@ -158,6 +158,7 @@ class MainActivity : Activity() {
             card(r, Cat.SIMILAR, "🖼️", "Tomas repetidas de la misma escena")
             val q = r.lists[Cat.QUICK].orEmpty()
             entry("⚡", "Modo rápido", "Una foto por vez: deslizás para conservar o borrar", if (q.isEmpty()) "Ya repasaste todas" else "${fotos(q.size)} sin repasar", q.isNotEmpty(), Cat.QUICK) { quick(q) }
+            entry("🏆", Cat.BEST.title, "Por nitidez, luz, color, contraste, sombras y belleza", if (!p.bestOn) "Tocá para buscarlas" else "Las ${p.bestCount} mejores de tu galería", true, if (p.bestOn) Cat.BEST else null) { startActivity(Intent(this, BestActivity::class.java)) }
             if (Gallery.videosAllowed(this)) {
                 card(r, Cat.VIDEOS, "🎬", "Videos de ${p.videoMb} MB o más")
                 card(r, Cat.SHORT_VIDEOS, "⏱️", "Grabaciones de menos de ${p.shortSec} segundos")
