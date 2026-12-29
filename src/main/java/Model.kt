@@ -40,9 +40,8 @@ class Photo(
     var faceDetail = 0f
     /** Nitidez medida a mayor resolución, solo en fotos con parecidas (-1 = sin medir). */
     var fine = -1f
-    /** Para "Las mejores": lo técnico, y la belleza de 1 a 10 (-1 = sin medir). */
+    /** Para "Las mejores": luz, color, contraste y sombras. */
     var tech: Tech? = null
-    var aes = -1f
     /** Luz y color, de 0 a 100. */
     var look = 0f
 

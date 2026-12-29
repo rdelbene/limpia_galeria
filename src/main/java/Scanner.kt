@@ -77,14 +77,6 @@ object Scanner {
                     p.tech = try { val b = Images.decode(ctx, p, 1024, true); Best.tech(pixels(b)).also { b.recycle() } }
                     catch (e: Exception) { NOTHING } catch (e: OutOfMemoryError) { NOTHING }
                 }
-                val left = Best.candidates(all.filter { it.kind == Kind.NORMAL }, Prefs(ctx).bestCount).filter { it.aes < 0 }
-                if (left.isNotEmpty() && !cancel) {
-                    val model = Nima(ctx.assets.open("nima.bin"))
-                    step("Buscando las más bellas", left, store) { p ->
-                        p.aes = try { val b = Images.decode(ctx, p, 1024, true); model.score(Best.square(pixels(b), b.width, b.height)).also { b.recycle() } }
-                        catch (e: Exception) { 1f } catch (e: OutOfMemoryError) { 1f }
-                    }
-                }
             }
 
             if (!cancel && only == null) Prefs(ctx).analyzed = true

@@ -137,7 +137,7 @@ class Results(
             val quick = all.filter { !it.favorite && it.id !in ignQ }.sortedByDescending { if (it.taken > 0) it.taken else it.modified * 1000 }
             val ignB = st.ignored(Cat.BEST.key); val normal = all.filter { it.kind == Kind.NORMAL }
             val best = if (p.bestOn) Best.top(normal.filter { it.id !in ignB }, p.bestCount) else emptyList()
-            val bestPending = if (!p.bestOn) 0 else bestMissing(all).size + Best.candidates(normal, p.bestCount).count { it.aes < 0 }
+            val bestPending = if (!p.bestOn) 0 else bestMissing(all).size
             return Results(all.size, bestPending + vPending.size + all.count { it.feat == null } + sim.sumOf { g -> g.photos.count { it.fine < 0 } },
                 mapOf(Cat.SIMILAR to sim, Cat.COPIES to exact + wa, Cat.VIDEO_COPIES to vExact + vCopies),
                 mapOf(Cat.VIDEOS to heavy, Cat.SHORT_VIDEOS to short, Cat.QUICK to quick, Cat.BLURRY to blurry, Cat.SHOTS to old(Kind.SCREENSHOT, p.shotDays, Cat.SHOTS), Cat.WHATSAPP to old(Kind.WHATSAPP, p.waDays, Cat.WHATSAPP)), files, best, bestPending)

@@ -190,7 +190,7 @@ class CompareActivity : Activity() {
         val p = now; val del = p.id in s.selected
         if (player == null) play.visibility = if (p.video) View.VISIBLE else View.GONE
         info.text = (if (photos.size > 1) "${at + 1} de ${photos.size} · " else "") + "${p.name}\n📁 ${p.folder}\n${fecha(p.date)} · ${p.width}×${p.height} · ${p.size.human()}" + (if (p.video) " · ${p.length()}" else "") +
-            (if (s.cat == Cat.BEST) p.tech?.let { t -> "\nPuntaje ${"%.1f".format(ES, Best.score(p))}: belleza ${Best.beauty(p).toInt()}, nitidez ${Best.sharp(p.feat!!).toInt()}, luz ${t.light.toInt()}, color ${t.color.toInt()}, contraste ${t.contrast.toInt()}, sombras ${t.shadows.toInt()}" } ?: "" else "") +
+            (if (s.cat == Cat.BEST) p.tech?.let { t -> "\nPuntaje ${"%.1f".format(ES, Best.score(p))}: nitidez ${Best.sharp(p.feat!!).toInt()}, luz ${t.light.toInt()}, color ${t.color.toInt()}, contraste ${t.contrast.toInt()}, sombras ${t.shadows.toInt()}" } ?: "" else "") +
             (sharp[p.id]?.let { "\nPuntaje ${score[p.id]} · nitidez $it % · luz y color ${p.look.toInt()} de 100" } ?: "")
         when {
             s.cat == null -> { leftBtn.text = "Recuperar"; rightBtn.text = "Borrar para siempre" }

@@ -1,6 +1,7 @@
 package com.rdelbene.limpiagaleria
 
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -40,41 +41,27 @@ object Best {
         return Tech((100 * color).toFloat(), (100 * contrast).toFloat(), (100 * shadows).toFloat(), (100 * light).toFloat())
     }
 
-    /** Reduce a 224x224 promediando, como espera el modelo. */
-    fun square(px: IntArray, w: Int, h: Int): IntArray {
-        val n = Nima.SIDE
-        return IntArray(n * n) { i ->
-            val x0 = i % n * w / n; val x1 = max(x0 + 1, (i % n + 1) * w / n); val y0 = i / n * h / n; val y1 = max(y0 + 1, (i / n + 1) * h / n)
-            var r = 0; var g = 0; var b = 0; val k = (x1 - x0) * (y1 - y0)
-            for (y in y0 until y1) for (x in x0 until x1) { val c = px[y * w + x]; r += c shr 16 and 255; g += c shr 8 and 255; b += c and 255 }
-            (255 shl 24) or (r / k shl 16) or (g / k shl 8) or (b / k)
-        }
-    }
-
     /** Nitidez comparable entre fotos distintas: sale de cuánto cambia la imagen al desenfocarla a propósito. */
     fun sharp(f: Features): Float = if (f.blur < 0) 25f else (100 * (0.72f - f.blur) / (0.72f - 0.34f)).coerceIn(0f, 100f)
 
-    /** Puntaje del modelo (en la práctica va de 3,5 a 6,5) llevado a 0 a 100. */
-    fun beauty(p: Photo): Float = if (p.aes < 0) 0f else ((p.aes - 3.5f) / 3f * 100).coerceIn(0f, 100f)
-
-    /** Parte técnica: nitidez 25 %, luz, color y sombras 20 % cada una, contraste 15 %. */
-    fun technical(p: Photo): Float {
-        val t = p.tech ?: return 0f
-        return 0.25f * sharp(p.feat ?: return 0f) + 0.20f * t.light + 0.20f * t.color + 0.15f * t.contrast + 0.20f * t.shadows
+    /**
+     * Puntaje final, con un decimal. Mismo criterio que en Parecidas: luz (30 %), color (25 %), sombras (25 %) y contraste (20 %),
+     * menos un descuento por falta de nitidez: 90 % resta 3, 80 % resta 7, 60 % resta 15, 40 % resta 27.
+     * Es más suave que en Parecidas porque entre escenas distintas la nitidez se compara con menos precisión.
+     */
+    fun score(p: Photo): Float {
+        val t = p.tech ?: return 0f; val f = p.feat ?: return 0f
+        val base = 0.30f * t.light + 0.25f * t.color + 0.25f * t.shadows + 0.20f * t.contrast
+        return (Math.round((base + 30 * ln(max(1f, sharp(f)) / 100)) * 10) / 10f).coerceAtLeast(0f)
     }
 
-    /** Puntaje final con un decimal: mitad técnica y mitad belleza. */
-    fun score(p: Photo): Float = Math.round((technical(p) + beauty(p)) * 5) / 10f
-
-    /** Las que pueden entrar: con buena técnica, sin las borrosas. La belleza tarda más en medirse, y solo se mide en estas. */
-    fun candidates(photos: List<Photo>, count: Int): List<Photo> = photos
+    /** Las que pueden entrar: medidas, sin las borrosas ni las muy chicas. */
+    private fun eligible(photos: List<Photo>) = photos
         .filter { it.tech != null && it.feat?.ok == true && !Grouping.isBlurry(it.feat!!, 1) && min(it.width, it.height) >= 700 }
-        .sortedByDescending { technical(it) }.take(max(400, count * 8))
 
     /** Criterios de desempate, en orden. */
     private val TIES: List<Pair<String, (Photo) -> Float>> = listOf(
         "más nítida" to { p -> Math.round(sharp(p.feat!!)).toFloat() },
-        "más bella" to { p -> Math.round(beauty(p)).toFloat() },
         "mejor luz" to { p -> Math.round(p.tech!!.light).toFloat() },
         "mejores sombras" to { p -> Math.round(p.tech!!.shadows).toFloat() },
         "mejor contraste" to { p -> Math.round(p.tech!!.contrast).toFloat() },
@@ -94,7 +81,7 @@ object Best {
 
     fun top(photos: List<Photo>, count: Int): List<Ranked> {
         val picked = ArrayList<Photo>()
-        for (p in candidates(photos, count).filter { it.aes >= 0 }.sortedWith(ORDER)) {
+        for (p in eligible(photos).sortedWith(ORDER)) {
             if (picked.size == count) break
             // De cada escena entra solo la mejor
             if (picked.none { sameScene(it, p) }) picked.add(p)

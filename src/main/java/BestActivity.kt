@@ -36,7 +36,7 @@ class BestActivity : Activity() {
         dark()
         p = Prefs(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
-        root.addView(header(Cat.BEST.title, "Por nitidez, luz, color, contraste, sombras y belleza. De cada escena entra una sola. Tocá una foto para verla; el círculo la elige."))
+        root.addView(header(Cat.BEST.title, "Por nitidez, luz, color, contraste y sombras. De cada escena entra una sola. Tocá una foto para verla; el círculo la elige."))
         val tools = LinearLayout(this).apply { setPadding(dp(16), 0, dp(16), dp(8)) }
         count = pill("", 0xFF123B36.toInt()) { howMany() }
         tools.addView(count, LinearLayout.LayoutParams(0, MATCH, 1f).apply { rightMargin = dp(8) })
@@ -89,7 +89,7 @@ class BestActivity : Activity() {
 
     private fun howMany() = choose("¿Cuántas querés ver?", listOf(10, 20, 50, 100).map { n ->
         Option(if (n == p.bestCount) "✓" else "🏆", "Las $n mejores", "", n == p.bestCount) { p.bestCount = n; tried = false; refresh(); load() }
-    }, "Si dos fotos empatan, queda antes la más nítida; después cuentan belleza, luz, sombras, contraste, color y resolución. Si todo es igual, la más nueva.")
+    }, "Si dos fotos empatan, queda antes la más nítida; después cuentan luz, sombras, contraste, color y resolución. Si todo es igual, la más nueva.")
 
     private fun target() = best.map { it.photo }.filter { selected.isEmpty() || it.id in selected }
 
