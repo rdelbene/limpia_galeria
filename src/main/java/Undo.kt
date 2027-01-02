@@ -15,7 +15,7 @@ object Undo {
         Store.get(act).addAction(true, where.key, "Moviste ${cuantas(l)} a la papelera", l.map { it.id to it.video })
 
     fun kept(act: Activity, l: Collection<Photo>, where: Cat): Action =
-        Store.get(act).addAction(false, where.key, if (where == Cat.BEST) "Quitaste ${cuantas(l)} de ${where.title}" else "Conservaste ${cuantas(l)}", l.map { it.id to it.video })
+        Store.get(act).addAction(false, where.key, "Conservaste ${cuantas(l)}", l.map { it.id to it.video })
 
     fun where(a: Action) = Cat.values().firstOrNull { it.key == a.cat }?.title ?: ""
 

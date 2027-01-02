@@ -40,7 +40,7 @@ object Scanner {
             val store = Store.get(ctx)
             val all = Results.library(ctx)
 
-            if (needs(Cat.SIMILAR, Cat.COPIES, Cat.BLURRY, Cat.BEST)) {
+            if (needs(Cat.SIMILAR, Cat.COPIES, Cat.BLURRY)) {
             // 1. Medidas de cada foto, empezando por las más nuevas
             step("Analizando fotos", all.filter { it.feat == null }.sortedByDescending { it.taken }, store) { it.feat = measure(ctx, it) }
 
@@ -56,7 +56,7 @@ object Scanner {
             if (needs(Cat.SIMILAR)) {
             // 3. Nitidez fina y caras, solo en las fotos que tienen alguna parecida
             val inGroups = Results.similar(ctx, all).flatMap { it.photos }
-            step("Eligiendo las mejores", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
+            step("Comparando las parecidas", inGroups.filter { it.fine < 0 }, store) { fine(ctx, it) }
 
             }
 
@@ -71,22 +71,12 @@ object Scanner {
 
             }
 
-            // 5. Las mejores, solo si alguna vez se pidieron
-            if (only == Cat.BEST || (only == null && Prefs(ctx).bestOn)) {
-                step("Midiendo luz, color y sombras", Results.bestMissing(all), store) { p ->
-                    p.tech = try { val b = Images.decode(ctx, p, 1024, true); Best.tech(pixels(b)).also { b.recycle() } }
-                    catch (e: Exception) { NOTHING } catch (e: OutOfMemoryError) { NOTHING }
-                }
-            }
-
             if (!cancel && only == null) Prefs(ctx).analyzed = true
         } catch (e: Exception) {
             Log.e("LimpiaGaleria", "análisis", e)
             error = e.message ?: e.javaClass.simpleName
         }
     }
-
-    private val NOTHING = Tech(0f, 0f, 0f, 0f)
 
     private fun step(name: String, list: List<Photo>, store: Store, work: (Photo) -> Unit) {
         if (cancel || list.isEmpty()) return
@@ -115,7 +105,6 @@ object Scanner {
         val b = Images.decode(ctx, p, 1024, true) { w, h -> fw = w; fh = h }
         val px = pixels(b)
         val f = ImageMath.analyze(px, b.width, b.height, fw, fh)
-        p.tech = Best.tech(px)
         b.recycle(); f
     } catch (e: Exception) { Log.w("LimpiaGaleria", "no se pudo leer ${p.name}: $e"); Features(false) }
     catch (e: OutOfMemoryError) { Features(false) }
